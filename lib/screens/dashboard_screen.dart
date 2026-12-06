@@ -1,31 +1,31 @@
 import 'package:flutter/material.dart';
 import 'package:billshield/models/appliance_item.dart';
+import 'package:billshield/models/electricity_provider.dart';
 import 'package:billshield/services/nepra_tariff_service.dart';
 import 'package:billshield/services/appliance_calculator.dart';
 import 'package:billshield/database/app_database.dart';
 import 'package:billshield/services/hive_storage_service.dart';
-import 'package:billshield/widgets/provider_selector.dart';
+import 'package:billshield/widgets/provider_selection_sheet.dart';
 import 'package:billshield/widgets/protected_status_card.dart';
 import 'package:billshield/widgets/bill_summary_card.dart';
 import 'package:billshield/widgets/quick_add_appliance.dart';
 import 'package:billshield/widgets/appliance_tile.dart';
 import 'package:billshield/widgets/bill_charges_section.dart';
-import 'package:billshield/widgets/energy_category_chart.dart';
+import 'package:billshield/widgets/energy_donut_chart.dart';
 import 'package:billshield/screens/bill_breakdown_screen.dart';
 import 'package:billshield/screens/history_screen.dart';
 import 'package:billshield/screens/settings_screen.dart';
-import 'package:billshield/screens/solar_screen.dart';
-import 'package:billshield/screens/backup_screen.dart';
-import 'package:billshield/screens/comparison_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   final bool isDarkMode;
   final ValueChanged<bool>? onThemeChanged;
+  final ValueChanged<int>? onNavigateTab;
 
   const DashboardScreen({
     super.key,
     this.isDarkMode = false,
     this.onThemeChanged,
+    this.onNavigateTab,
   });
 
   @override
@@ -41,7 +41,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   bool _includeTvFee = false;
   bool _isThreePhase = false;
   bool _is6MonthLocked = false;
-  bool _isLoading = true;
+  bool _isLoading = false;
 
   List<ApplianceItem> _appliances = [
     const ApplianceItem(
@@ -91,10 +91,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
           await AppDatabase.instance.getSetting('is6MonthUnprotectedLocked');
 
       List<ApplianceItem> dbAppliances = [];
-      if (hiveWorkspace != null &&
-          (hiveWorkspace['appliances'] as List<ApplianceItem>).isNotEmpty) {
-        dbAppliances = hiveWorkspace['appliances'] as List<ApplianceItem>;
-      } else {
+      if (hiveWorkspace != null && hiveWorkspace['appliances'] != null) {
+        final raw = hiveWorkspace['appliances'];
+        if (raw is List) {
+          dbAppliances = raw.map((item) {
+            if (item is ApplianceItem) return item;
+            if (item is Map) return ApplianceItem.fromMap(item);
+            return const ApplianceItem(name: 'Appliance', watts: 100, quantity: 1, dailyHours: 1);
+          }).toList();
+        }
+      }
+      if (dbAppliances.isEmpty) {
         dbAppliances = await AppDatabase.instance.getActiveAppliances();
       }
 
@@ -362,6 +369,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
       );
     }
 
+    final theme = Theme.of(context);
+    final currentProvider = ElectricityProvider.findByCode(_selectedProvider);
+
     final calculation = NepraTariffService.calculateBill(
       provider: _selectedProvider,
       appliances: _appliances,
@@ -387,11 +397,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
             Container(
               padding: const EdgeInsets.all(6),
               decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.primary,
+                color: theme.colorScheme.primary,
                 borderRadius: BorderRadius.circular(10),
               ),
               child: const Icon(
-                Icons.electric_bolt,
+                Icons.electric_bolt_rounded,
                 color: Colors.white,
                 size: 20,
               ),
@@ -405,13 +415,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
             IconButton(
               tooltip: 'Toggle Dark/Light Mode',
               icon: Icon(
-                widget.isDarkMode ? Icons.light_mode : Icons.dark_mode,
+                widget.isDarkMode ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
               ),
               onPressed: () => widget.onThemeChanged!(!widget.isDarkMode),
             ),
           IconButton(
             tooltip: 'Saved Bills History',
-            icon: const Icon(Icons.history),
+            icon: const Icon(Icons.history_rounded),
             onPressed: () {
               Navigator.push(
                 context,
@@ -434,7 +444,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _showApplianceDialog(),
-        icon: const Icon(Icons.add),
+        icon: const Icon(Icons.add_rounded),
         label: const Text('Add Appliance'),
       ),
       body: Center(
@@ -443,61 +453,62 @@ class _DashboardScreenState extends State<DashboardScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
             children: [
-              ProviderSelector(
-                selectedProviderCode: _selectedProvider,
-                onProviderChanged: (p) {
-                  setState(() => _selectedProvider = p.code);
-                  _persistState();
-                },
-              ),
-              const SizedBox(height: 10),
-              // Advanced Modules Quick Navigation Bar
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    ActionChip(
-                      avatar: const Icon(Icons.wb_sunny, size: 16, color: Colors.amber),
-                      label: const Text('Solar Net-Metering', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => SolarScreen(currentBill: calculation),
-                          ),
-                        );
+              // Provider Selector Card
+              Card(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(18),
+                  onTap: () {
+                    ProviderSelectionSheet.show(
+                      context: context,
+                      selectedProviderCode: _selectedProvider,
+                      onProviderSelected: (p) {
+                        setState(() => _selectedProvider = p.code);
+                        _persistState();
                       },
-                    ),
-                    const SizedBox(width: 8),
-                    ActionChip(
-                      avatar: const Icon(Icons.battery_charging_full, size: 16, color: Colors.blue),
-                      label: const Text('UPS & Battery Backup', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => BackupScreen(appliances: _appliances),
+                    );
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Row(
+                      children: [
+                        CircleAvatar(
+                          backgroundColor: theme.colorScheme.primary.withValues(alpha: 0.12),
+                          child: Text(
+                            currentProvider.code.substring(0, 1),
+                            style: TextStyle(
+                              color: theme.colorScheme.primary,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
-                        );
-                      },
-                    ),
-                    const SizedBox(width: 8),
-                    ActionChip(
-                      avatar: const Icon(Icons.compare_arrows, size: 16, color: Colors.teal),
-                      label: const Text('What-If Comparison', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => ComparisonScreen(currentBill: calculation),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${currentProvider.code} — ${currentProvider.fullName}',
+                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                currentProvider.coverageArea,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 12, color: theme.textTheme.bodySmall?.color),
+                              ),
+                            ],
                           ),
-                        );
-                      },
+                        ),
+                        const Icon(Icons.arrow_drop_down_rounded),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
               const SizedBox(height: 10),
+
+              // Protected Status Banner
               ProtectedStatusCard(
                 totalUnits: calculation.totalUnits,
                 isProtected: calculation.isProtected,
@@ -507,25 +518,28 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 potentialSavings: calculation.estimatedSavingsIfProtected,
               ),
               const SizedBox(height: 10),
+
+              // Estimated Bill Summary Card
               BillSummaryCard(
                 calculation: calculation,
                 onBreakdownPressed: () {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (_) =>
-                          BillBreakdownScreen(calculation: calculation),
+                      builder: (_) => BillBreakdownScreen(calculation: calculation),
                     ),
                   );
                 },
               ),
+
+              // Actionable Recommendation Card
               if (actionableSuggestion != null && calculation.totalUnits > 200) ...[
                 const SizedBox(height: 10),
                 Card(
                   color: Colors.amber.shade50,
-                  elevation: 2,
+                  elevation: 0,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(18),
                     side: BorderSide(color: Colors.amber.shade400, width: 1.5),
                   ),
                   child: Padding(
@@ -536,7 +550,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         Row(
                           children: [
                             Icon(
-                              Icons.tips_and_updates,
+                              Icons.tips_and_updates_rounded,
                               color: Colors.amber.shade900,
                               size: 22,
                             ),
@@ -577,8 +591,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                 dailyHours: actionableSuggestion.newDailyHours,
                               );
                               setState(() {
-                                _appliances[actionableSuggestion.applianceIndex] =
-                                    updated;
+                                _appliances[actionableSuggestion.applianceIndex] = updated;
                               });
                               _persistState();
                               ScaffoldMessenger.of(context).showSnackBar(
@@ -598,8 +611,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
               ],
               const SizedBox(height: 10),
-              EnergyCategoryChart(appliances: _appliances),
+
+              // Energy Donut Chart
+              EnergyDonutChart(
+                appliances: _appliances,
+                totalBillPkr: calculation.totalBill,
+              ),
               const SizedBox(height: 10),
+
+              // Bill Surcharges & Rates Section
               BillChargesSection(
                 fpaRate: _fpaRate,
                 qtaRate: _qtaRate,
@@ -633,14 +653,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 },
               ),
               const SizedBox(height: 16),
+
+              // Quick-Add Appliances & Bundles
               QuickAddApplianceSection(
                 onAddPreset: (preset) {
                   setState(() => _appliances.add(preset));
                   _persistState();
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
-                      content: Text(
-                          'Added ${preset.name} (${preset.watts.toInt()}W)'),
+                      content: Text('Added ${preset.name} (${preset.watts.toInt()}W)'),
                       duration: const Duration(seconds: 1),
                     ),
                   );
@@ -658,18 +679,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 },
               ),
               const SizedBox(height: 18),
+
+              // Simulated Appliances List Header
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
                     'Simulated Appliances (${_appliances.length})',
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                   if (_appliances.isNotEmpty)
                     TextButton.icon(
-                      icon: const Icon(Icons.clear_all, size: 16),
+                      icon: const Icon(Icons.clear_all_rounded, size: 16),
                       label: const Text('Clear All'),
                       onPressed: _clearAllWithUndo,
                     ),
@@ -679,14 +702,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
               if (_appliances.isEmpty)
                 Card(
                   child: Padding(
-                    padding:
-                        const EdgeInsets.symmetric(vertical: 36, horizontal: 16),
+                    padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 16),
                     child: Column(
                       children: [
                         Icon(
-                          Icons.power_off_outlined,
+                          Icons.power_off_rounded,
                           size: 48,
-                          color: Colors.grey.shade400,
+                          color: theme.colorScheme.outlineVariant,
                         ),
                         const SizedBox(height: 12),
                         const Text(
@@ -702,7 +724,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 12,
-                            color: Colors.grey.shade600,
+                            color: theme.textTheme.bodySmall?.color,
                           ),
                         ),
                       ],
@@ -712,8 +734,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               else
                 ...List.generate(_appliances.length, (index) {
                   final item = _appliances[index];
-                  final applianceCost =
-                      NepraTariffService.estimateApplianceMonthlyCost(
+                  final applianceCost = NepraTariffService.estimateApplianceMonthlyCost(
                     item: item,
                     isProtected: calculation.isProtected,
                     fpaRatePerUnit: _fpaRate,
@@ -722,8 +743,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   return ApplianceTile(
                     item: item,
                     estimatedMonthlyCost: applianceCost,
-                    onTap: () =>
-                        _showApplianceDialog(existing: item, index: index),
+                    onTap: () => _showApplianceDialog(existing: item, index: index),
                     onDelete: () => _removeApplianceWithUndo(index),
                     onQuantityChanged: (newQty) {
                       setState(() {

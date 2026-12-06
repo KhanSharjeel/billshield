@@ -1,9 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:billshield/models/electricity_provider.dart';
 import 'package:billshield/database/app_database.dart';
+import 'package:billshield/services/mysql_sync_service.dart';
 
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key});
+  final bool isDarkMode;
+  final ValueChanged<bool>? onThemeChanged;
+
+  const SettingsScreen({
+    super.key,
+    this.isDarkMode = false,
+    this.onThemeChanged,
+  });
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -13,11 +21,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String _defaultProvider = 'IESCO';
   bool _isThreePhase = false;
   bool _is6MonthLocked = false;
+  bool _isCheckingMysql = false;
+  bool? _mysqlConnected;
 
   @override
   void initState() {
     super.initState();
     _loadSettings();
+    _checkMysqlStatus();
   }
 
   Future<void> _loadSettings() async {
@@ -33,6 +44,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  Future<void> _checkMysqlStatus() async {
+    setState(() => _isCheckingMysql = true);
+    final connected = await MysqlSyncService.checkConnection();
+    if (mounted) {
+      setState(() {
+        _mysqlConnected = connected;
+        _isCheckingMysql = false;
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -43,6 +65,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              // General Section
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(16),
@@ -50,14 +73,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
-                        'Default Electricity DISCO & Meter Settings',
+                        'General Preferences',
                         style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                       ),
                       const SizedBox(height: 12),
+                      if (widget.onThemeChanged != null)
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Dark Mode Theme'),
+                          subtitle: const Text('Switch between Light and Dark interface modes'),
+                          value: widget.isDarkMode,
+                          onChanged: widget.onThemeChanged,
+                        ),
                       DropdownButtonFormField<String>(
                         initialValue: _defaultProvider,
                         decoration: const InputDecoration(
-                          labelText: 'Selected Provider',
+                          labelText: 'Default Electricity DISCO',
                         ),
                         items: ElectricityProvider.allProviders
                             .map((p) => DropdownMenuItem(
@@ -106,6 +137,94 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
               const SizedBox(height: 12),
+
+              // Data & Synchronization Section
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'Database & Synchronization',
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                          ),
+                          if (_isCheckingMysql)
+                            const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          else
+                            Chip(
+                              avatar: Icon(
+                                _mysqlConnected == true
+                                    ? Icons.cloud_done
+                                    : Icons.cloud_off,
+                                size: 14,
+                                color: _mysqlConnected == true
+                                    ? Colors.green.shade900
+                                    : Colors.red.shade900,
+                              ),
+                              label: Text(
+                                _mysqlConnected == true
+                                    ? 'MySQL Connected'
+                                    : 'MySQL Offline',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  color: _mysqlConnected == true
+                                      ? Colors.green.shade900
+                                      : Colors.red.shade900,
+                                ),
+                              ),
+                              backgroundColor: _mysqlConnected == true
+                                  ? Colors.green.shade100
+                                  : Colors.red.shade100,
+                              visualDensity: VisualDensity.compact,
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Local Storage: SQLite billshield.db + Hive Cache\nFlask Endpoint: ${MysqlSyncService.baseUrl}',
+                        style: const TextStyle(fontSize: 12, fontFamily: 'monospace'),
+                      ),
+                      const SizedBox(height: 12),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: OutlinedButton.icon(
+                          icon: const Icon(Icons.sync, size: 16),
+                          label: const Text('Test Connection & Sync'),
+                          onPressed: () async {
+                            final messenger = ScaffoldMessenger.of(context);
+                            await _checkMysqlStatus();
+                            if (!mounted) return;
+                            final isConn = _mysqlConnected == true;
+                            final url = MysqlSyncService.baseUrl;
+                            messenger.clearSnackBars();
+                            messenger.showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  isConn
+                                      ? 'Successfully connected to MySQL 8.0 backend!'
+                                      : 'MySQL backend is offline at $url. Operating in offline-first mode.',
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+
+              // NEPRA Guide Section
               Card(
                 child: ExpansionTile(
                   leading: Icon(
@@ -113,7 +232,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     color: Theme.of(context).colorScheme.primary,
                   ),
                   title: const Text(
-                    'NEPRA Pakistani Tariff Rules',
+                    'NEPRA Tariff Regulations Guide',
                     style: TextStyle(fontWeight: FontWeight.bold),
                   ),
                   childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -135,6 +254,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
               const SizedBox(height: 12),
+
+              // Reset Section
               Card(
                 child: ListTile(
                   leading: const Icon(Icons.delete_forever, color: Colors.redAccent),

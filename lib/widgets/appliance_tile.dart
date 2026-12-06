@@ -52,7 +52,7 @@ class ApplianceTile extends StatelessWidget {
                     : Theme.of(context)
                         .colorScheme
                         .primary
-                        .withValues(alpha: 0.12),
+                        .withOpacity(0.12),
                 child: Icon(
                   _getIconForAppliance(item.name),
                   color: item.isPeakHours

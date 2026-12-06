@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:billshield/theme/app_theme.dart';
-import 'package:billshield/screens/dashboard_screen.dart';
+import 'package:billshield/screens/main_navigation_screen.dart';
 import 'package:billshield/database/app_database.dart';
 import 'package:billshield/services/hive_storage_service.dart';
 
@@ -64,7 +64,7 @@ class _BillShieldAppState extends State<BillShieldApp> {
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
       themeMode: _themeMode,
-      home: DashboardScreen(
+      home: MainNavigationScreen(
         isDarkMode: _themeMode == ThemeMode.dark,
         onThemeChanged: _toggleTheme,
       ),

@@ -206,14 +206,25 @@ class AppDatabase {
   }
 
   Future<List<ApplianceItem>> getActiveAppliances() async {
-    if (kIsWeb) {
+    List<ApplianceItem> parseWorkspaceAppliances() {
       final workspace = HiveStorageService.loadWorkspace();
-      return (workspace?['appliances'] as List<ApplianceItem>?) ?? [];
+      final raw = workspace?['appliances'];
+      if (raw is List) {
+        return raw.map((item) {
+          if (item is ApplianceItem) return item;
+          if (item is Map) return ApplianceItem.fromMap(item);
+          return const ApplianceItem(name: 'Appliance', watts: 100, quantity: 1, dailyHours: 1);
+        }).toList();
+      }
+      return [];
+    }
+
+    if (kIsWeb) {
+      return parseWorkspaceAppliances();
     }
     final db = await instance.database;
     if (db == null) {
-      final workspace = HiveStorageService.loadWorkspace();
-      return (workspace?['appliances'] as List<ApplianceItem>?) ?? [];
+      return parseWorkspaceAppliances();
     }
     final maps = await db.query('active_appliances');
     return maps.map((map) {

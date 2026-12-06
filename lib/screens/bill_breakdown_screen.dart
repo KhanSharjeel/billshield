@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:billshield/models/bill_calculation.dart';
 import 'package:billshield/database/app_database.dart';
 import 'package:billshield/services/hive_storage_service.dart';
+import 'package:billshield/services/mysql_sync_service.dart';
 
 class BillBreakdownScreen extends StatelessWidget {
   final BillCalculation calculation;
@@ -79,6 +80,41 @@ class BillBreakdownScreen extends StatelessWidget {
       ..writeln('Total Payable: Rs. ${calculation.totalBill.toStringAsFixed(2)}');
 
     return buffer.toString().trimRight();
+  }
+
+  Future<void> _saveAndSync(BuildContext context) async {
+    // 1. Save locally offline (Hive & SQLite)
+    await AppDatabase.instance.insertBill(calculation);
+    await HiveStorageService.saveBill(calculation);
+
+    // 2. Attempt MySQL sync
+    final synced = await MysqlSyncService.saveBill(calculation);
+
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).clearSnackBars();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Row(
+            children: [
+              Icon(
+                synced ? Icons.cloud_done : Icons.cloud_off,
+                color: Colors.white,
+                size: 20,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  synced
+                      ? 'Saved locally & synced to MySQL (billshield_db)'
+                      : 'Saved locally offline (MySQL server offline)',
+                ),
+              ),
+            ],
+          ),
+          duration: const Duration(seconds: 3),
+        ),
+      );
+    }
   }
 
   @override
@@ -255,19 +291,9 @@ class BillBreakdownScreen extends StatelessWidget {
                   const SizedBox(width: 12),
                   Expanded(
                     child: FilledButton.icon(
-                      icon: const Icon(Icons.save_alt),
-                      label: const Text('Save to Storage'),
-                      onPressed: () async {
-                        await AppDatabase.instance.insertBill(calculation);
-                        await HiveStorageService.saveBill(calculation);
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Simulation saved to local history.'),
-                            ),
-                          );
-                        }
-                      },
+                      icon: const Icon(Icons.cloud_sync),
+                      label: const Text('Save & Sync'),
+                      onPressed: () => _saveAndSync(context),
                     ),
                   ),
                 ],

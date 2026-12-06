@@ -102,10 +102,13 @@ class QuickAddApplianceSection extends StatelessWidget {
                   borderRadius: BorderRadius.circular(20),
                 ),
                 onPressed: () {
-                  final list = List<ApplianceItem>.from(
-                    bundle['appliances'] as List<ApplianceItem>,
-                  );
-                  onApplyHouseholdBundle(list);
+                  final rawList = bundle['appliances'];
+                  if (rawList is List) {
+                    final list = rawList
+                        .map((a) => a is ApplianceItem ? a : ApplianceItem.fromMap(a as Map))
+                        .toList();
+                    onApplyHouseholdBundle(list);
+                  }
                 },
               );
             },
