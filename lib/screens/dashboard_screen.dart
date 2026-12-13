@@ -382,9 +382,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 820),
-          child: ListView(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 100),
-            children: [
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
                 // Provider Selector Card
                 Card(
                   shape: RoundedRectangleBorder(
@@ -700,6 +702,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
             ),
           ),
-    );
+        ),
+      );
   }
 }
