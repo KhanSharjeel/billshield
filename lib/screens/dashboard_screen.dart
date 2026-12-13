@@ -378,70 +378,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
       calculation.totalUnits,
     );
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.primary,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: const Icon(
-                Icons.electric_bolt_rounded,
-                color: Colors.white,
-                size: 20,
-              ),
-            ),
-            const SizedBox(width: 10),
-            const Text('BillShield'),
-          ],
-        ),
-        actions: [
-          if (widget.onThemeChanged != null)
-            IconButton(
-              tooltip: 'Toggle Dark/Light Mode',
-              icon: Icon(
-                widget.isDarkMode ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
-              ),
-              onPressed: () => widget.onThemeChanged!(!widget.isDarkMode),
-            ),
-          IconButton(
-            tooltip: 'Saved Bills History',
-            icon: const Icon(Icons.history_rounded),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const HistoryScreen()),
-              );
-            },
-          ),
-          IconButton(
-            tooltip: 'Settings',
-            icon: const Icon(Icons.settings_outlined),
-            onPressed: () async {
-              await Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const SettingsScreen()),
-              );
-              _loadPersistedData();
-            },
-          ),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _showApplianceDialog(),
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('Add Appliance'),
-      ),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 820),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 100),
-              children: [
+    return SafeArea(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 820),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 100),
+            children: [
                 // Provider Selector Card
                 Card(
                   shape: RoundedRectangleBorder(
@@ -753,11 +696,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       },
                     );
                   }),
-              ],
+                ],
+              ),
             ),
           ),
-        ),
-      ),
     );
   }
 }

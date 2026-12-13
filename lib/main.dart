@@ -4,6 +4,7 @@ import 'package:billshield/theme/app_theme.dart';
 import 'package:billshield/screens/main_navigation_screen.dart';
 import 'package:billshield/database/app_database.dart';
 import 'package:billshield/services/hive_storage_service.dart';
+import 'package:billshield/services/supabase_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -11,6 +12,13 @@ Future<void> main() async {
   if (!kIsWeb) {
     try {
       await AppDatabase.instance.database;
+    } catch (_) {}
+  }
+  const supabaseUrl = String.fromEnvironment('SUPABASE_URL', defaultValue: '');
+  const supabaseKey = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY', defaultValue: '');
+  if (supabaseUrl.isNotEmpty && supabaseKey.isNotEmpty) {
+    try {
+      await SupabaseService.initialize(url: supabaseUrl, anonKey: supabaseKey);
     } catch (_) {}
   }
   runApp(const BillShieldApp());
