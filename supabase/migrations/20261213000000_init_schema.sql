@@ -1,20 +1,20 @@
--- BillShield Supabase PostgreSQL Comprehensive Migration
--- Target: Supabase Free (PostgreSQL) with Least-Privilege API Grants & RLS
+-- BillShield Supabase PostgreSQL Final Production Migration
+-- Target: Supabase Free (PostgreSQL) with Strict Least-Privilege Grants, RLS & Integrity Constraints
 
 CREATE OR REPLACE FUNCTION public.handle_updated_at()
 RETURNS TRIGGER AS $$
 BEGIN
-    NEW.updated_at = timezone('utc'::text, now());
+    NEW.updated_at = now();
     RETURN NEW;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql;
 
 CREATE TABLE IF NOT EXISTS public.profiles (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE UNIQUE NOT NULL,
     full_name TEXT,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS public.households (
@@ -24,8 +24,8 @@ CREATE TABLE IF NOT EXISTS public.households (
     is_three_phase BOOLEAN DEFAULT false NOT NULL,
     sanctioned_load_kw REAL CHECK (sanctioned_load_kw > 0),
     consumer_no TEXT,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS public.appliances (
@@ -34,10 +34,10 @@ CREATE TABLE IF NOT EXISTS public.appliances (
     name TEXT NOT NULL,
     watts REAL NOT NULL CHECK (watts > 0),
     quantity INT NOT NULL CHECK (quantity > 0),
-    daily_hours REAL NOT NULL CHECK (daily_hours > 0 AND daily_hours <= 24),
+    daily_hours REAL NOT NULL CHECK (daily_hours >= 0 AND daily_hours <= 24),
     is_peak_hours BOOLEAN DEFAULT false NOT NULL,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS public.electricity_bills (
@@ -46,11 +46,12 @@ CREATE TABLE IF NOT EXISTS public.electricity_bills (
     provider TEXT NOT NULL,
     total_units REAL NOT NULL CHECK (total_units >= 0),
     peak_units REAL NOT NULL CHECK (peak_units >= 0),
+    CONSTRAINT chk_peak_total_units CHECK (peak_units <= total_units),
     total_bill_pkr NUMERIC(12, 2) NOT NULL CHECK (total_bill_pkr >= 0),
     is_protected BOOLEAN NOT NULL,
     meter_type TEXT NOT NULL,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS public.consumption_history (
@@ -62,7 +63,9 @@ CREATE TABLE IF NOT EXISTS public.consumption_history (
     units REAL NOT NULL CHECK (units >= 0),
     provenance_source TEXT NOT NULL,
     provenance_origin TEXT NOT NULL,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+    CONSTRAINT uq_user_cycle UNIQUE (user_id, cycle_id)
 );
 
 CREATE TABLE IF NOT EXISTS public.solar_configurations (
@@ -72,8 +75,8 @@ CREATE TABLE IF NOT EXISTS public.solar_configurations (
     daily_peak_sun_hours REAL NOT NULL CHECK (daily_peak_sun_hours > 0),
     export_buyback_rate NUMERIC(8, 2) NOT NULL CHECK (export_buyback_rate >= 0),
     system_cost_pkr NUMERIC(12, 2) NOT NULL CHECK (system_cost_pkr >= 0),
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS public.battery_configurations (
@@ -83,8 +86,8 @@ CREATE TABLE IF NOT EXISTS public.battery_configurations (
     capacity_ah REAL NOT NULL CHECK (capacity_ah > 0),
     battery_type TEXT NOT NULL,
     inverter_efficiency REAL NOT NULL CHECK (inverter_efficiency > 0 AND inverter_efficiency <= 1.0),
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS public.user_preferences (
@@ -92,13 +95,14 @@ CREATE TABLE IF NOT EXISTS public.user_preferences (
     theme_mode TEXT DEFAULT 'light' NOT NULL,
     default_disco TEXT DEFAULT 'IESCO' NOT NULL,
     is_three_phase BOOLEAN DEFAULT false NOT NULL,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL
 );
 
 CREATE TRIGGER tr_profiles_updated BEFORE UPDATE ON public.profiles FOR EACH ROW EXECUTE FUNCTION public.handle_updated_at();
 CREATE TRIGGER tr_households_updated BEFORE UPDATE ON public.households FOR EACH ROW EXECUTE FUNCTION public.handle_updated_at();
 CREATE TRIGGER tr_appliances_updated BEFORE UPDATE ON public.appliances FOR EACH ROW EXECUTE FUNCTION public.handle_updated_at();
 CREATE TRIGGER tr_bills_updated BEFORE UPDATE ON public.electricity_bills FOR EACH ROW EXECUTE FUNCTION public.handle_updated_at();
+CREATE TRIGGER tr_consumption_updated BEFORE UPDATE ON public.consumption_history FOR EACH ROW EXECUTE FUNCTION public.handle_updated_at();
 CREATE TRIGGER tr_solar_updated BEFORE UPDATE ON public.solar_configurations FOR EACH ROW EXECUTE FUNCTION public.handle_updated_at();
 CREATE TRIGGER tr_battery_updated BEFORE UPDATE ON public.battery_configurations FOR EACH ROW EXECUTE FUNCTION public.handle_updated_at();
 CREATE TRIGGER tr_prefs_updated BEFORE UPDATE ON public.user_preferences FOR EACH ROW EXECUTE FUNCTION public.handle_updated_at();
@@ -119,17 +123,16 @@ ALTER TABLE public.solar_configurations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.battery_configurations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_preferences ENABLE ROW LEVEL SECURITY;
 
+REVOKE ALL ON public.profiles, public.households, public.appliances, public.electricity_bills, public.consumption_history, public.solar_configurations, public.battery_configurations, public.user_preferences FROM anon;
+
 GRANT USAGE ON SCHEMA public TO authenticated;
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.profiles, public.households, public.appliances, public.electricity_bills, public.consumption_history, public.solar_configurations, public.battery_configurations, public.user_preferences TO authenticated;
 
-CREATE POLICY "Users can view own profile" ON public.profiles FOR SELECT USING (auth.uid() = user_id);
-CREATE POLICY "Users can insert own profile" ON public.profiles FOR INSERT WITH CHECK (auth.uid() = user_id);
-CREATE POLICY "Users can update own profile" ON public.profiles FOR UPDATE USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
-
-CREATE POLICY "Users can manage own households" ON public.households FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
-CREATE POLICY "Users can manage own appliances" ON public.appliances FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
-CREATE POLICY "Users can manage own bills" ON public.electricity_bills FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
-CREATE POLICY "Users can manage own consumption" ON public.consumption_history FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
-CREATE POLICY "Users can manage own solar" ON public.solar_configurations FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
-CREATE POLICY "Users can manage own battery" ON public.battery_configurations FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
-CREATE POLICY "Users can manage own preferences" ON public.user_preferences FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users can manage profile" ON public.profiles TO authenticated FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users can manage households" ON public.households TO authenticated FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users can manage appliances" ON public.appliances TO authenticated FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users can manage bills" ON public.electricity_bills TO authenticated FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users can manage consumption" ON public.consumption_history TO authenticated FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users can manage solar" ON public.solar_configurations TO authenticated FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users can manage battery" ON public.battery_configurations TO authenticated FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users can manage preferences" ON public.user_preferences TO authenticated FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
