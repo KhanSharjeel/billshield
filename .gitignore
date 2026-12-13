@@ -46,3 +46,16 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Local backups and Figma prototype
+/backups/
+/code/
+
+# Security and credentials
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+key.properties
+node_modules/

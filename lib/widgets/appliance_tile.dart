@@ -52,7 +52,7 @@ class ApplianceTile extends StatelessWidget {
                     : Theme.of(context)
                         .colorScheme
                         .primary
-                        .withOpacity(0.12),
+                        .withAlpha(30),
                 child: Icon(
                   _getIconForAppliance(item.name),
                   color: item.isPeakHours
@@ -101,6 +101,7 @@ class ApplianceTile extends StatelessWidget {
                       '${item.watts.toStringAsFixed(0)}W • ${item.dailyHours.toStringAsFixed(1)} hrs/day • ${item.monthlyUnits.toStringAsFixed(1)} kWh',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             fontSize: 12,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                     ),
                     const SizedBox(height: 2),
@@ -110,6 +111,7 @@ class ApplianceTile extends StatelessWidget {
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
                         color: Theme.of(context).colorScheme.primary,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ],
@@ -144,6 +146,7 @@ class ApplianceTile extends StatelessWidget {
                           style: const TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 14,
+                            fontFeatures: [FontFeature.tabularFigures()],
                           ),
                         ),
                       ),

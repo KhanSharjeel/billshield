@@ -161,7 +161,7 @@ class _NepraCalculatorScreenState extends State<NepraCalculatorScreen> {
                     Card(
                       child: ListTile(
                         leading: CircleAvatar(
-                          backgroundColor: theme.colorScheme.primary.withValues(alpha: 0.12),
+                          backgroundColor: theme.colorScheme.primary.withAlpha(30),
                           child: Text(
                             provider.code.substring(0, 1),
                             style: TextStyle(

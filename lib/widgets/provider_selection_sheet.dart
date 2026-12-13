@@ -136,7 +136,7 @@ class _ProviderSelectionSheetState extends State<ProviderSelectionSheet> {
                       leading: CircleAvatar(
                         backgroundColor: isSelected
                             ? theme.colorScheme.primary
-                            : theme.colorScheme.primary.withValues(alpha: 0.1),
+                            : theme.colorScheme.primary.withAlpha(25),
                         child: Text(
                           provider.code.substring(0, 1),
                           style: TextStyle(

@@ -160,7 +160,7 @@ class _UpsBackupCardState extends State<UpsBackupCard> {
                 color: Theme.of(context)
                     .colorScheme
                     .surfaceContainerHighest
-                    .withValues(alpha: 0.5),
+                    .withAlpha(128),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Column(

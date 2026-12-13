@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:billshield/screens/dashboard_screen.dart';
-import 'package:billshield/screens/insights_screen.dart';
 import 'package:billshield/screens/nepra_calculator_screen.dart';
+import 'package:billshield/screens/appliances_screen.dart';
 import 'package:billshield/screens/energy_hub_screen.dart';
+import 'package:billshield/screens/history_screen.dart';
 import 'package:billshield/screens/settings_screen.dart';
+import 'package:billshield/screens/component_showcase_screen.dart';
+import 'package:billshield/widgets/limelight_navigation_bar.dart';
 
 class MainNavigationScreen extends StatefulWidget {
   final bool isDarkMode;
@@ -25,68 +28,85 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   @override
   Widget build(BuildContext context) {
     final List<Widget> screens = [
-      DashboardScreen(
-        isDarkMode: widget.isDarkMode,
-        onThemeChanged: widget.onThemeChanged,
-        onNavigateTab: (index) {
-          setState(() => _currentIndex = index);
-        },
+      SizedBox.expand(
+        child: DashboardScreen(
+          isDarkMode: widget.isDarkMode,
+          onThemeChanged: widget.onThemeChanged,
+          onNavigateTab: (index) {
+            setState(() => _currentIndex = index);
+          },
+        ),
       ),
-      const InsightsScreen(),
-      const NepraCalculatorScreen(),
-      const EnergyHubScreen(),
-      SettingsScreen(
-        isDarkMode: widget.isDarkMode,
-        onThemeChanged: widget.onThemeChanged,
-      ),
+      const SizedBox.expand(child: NepraCalculatorScreen()),
+      const SizedBox.expand(child: AppliancesScreen()),
+      const SizedBox.expand(child: EnergyHubScreen()),
+      const SizedBox.expand(child: HistoryScreen()),
     ];
 
     return Scaffold(
+      appBar: AppBar(
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.primary,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(
+                Icons.electric_bolt_rounded,
+                color: Colors.white,
+                size: 20,
+              ),
+            ),
+            const SizedBox(width: 10),
+            const Text('BillShield'),
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Notifications',
+            icon: const Icon(Icons.notifications_outlined),
+            onPressed: () {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('No new notifications. All tariffs are up to date.')),
+              );
+            },
+          ),
+          IconButton(
+            tooltip: 'Design System Showcase',
+            icon: const Icon(Icons.palette_outlined),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const ComponentShowcaseScreen()),
+              );
+            },
+          ),
+          IconButton(
+            tooltip: 'Settings',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => SettingsScreen(
+                    isDarkMode: widget.isDarkMode,
+                    onThemeChanged: widget.onThemeChanged,
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
+      ),
       body: IndexedStack(
         index: _currentIndex,
         children: screens,
       ),
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.05),
-              blurRadius: 10,
-              offset: const Offset(0, -2),
-            ),
-          ],
-        ),
-        child: BottomNavigationBar(
-          currentIndex: _currentIndex,
-          onTap: (index) => setState(() => _currentIndex = index),
-          items: const [
-            BottomNavigationBarItem(
-              icon: Icon(Icons.grid_view_rounded),
-              activeIcon: Icon(Icons.grid_view_rounded),
-              label: 'Home',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.analytics_outlined),
-              activeIcon: Icon(Icons.analytics_rounded),
-              label: 'Insights',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.calculate_outlined),
-              activeIcon: Icon(Icons.calculate_rounded),
-              label: 'Calculate',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.bolt_outlined),
-              activeIcon: Icon(Icons.bolt_rounded),
-              label: 'Energy',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.settings_outlined),
-              activeIcon: Icon(Icons.settings_rounded),
-              label: 'Settings',
-            ),
-          ],
-        ),
+      bottomNavigationBar: LimelightNavigationBar(
+        currentIndex: _currentIndex,
+        onTap: (index) => setState(() => _currentIndex = index),
       ),
     );
   }

@@ -29,71 +29,30 @@ class BillSummaryCard extends StatelessWidget {
           children: [
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.receipt_long,
-                            size: 18,
-                            color: Theme.of(context).colorScheme.primary,
+                Row(
+                  children: [
+                    Icon(
+                      Icons.receipt_long,
+                      size: 18,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Estimated Monthly Bill',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            fontWeight: FontWeight.w600,
                           ),
-                          const SizedBox(width: 6),
-                          Text(
-                            'Estimated Monthly Bill',
-                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 250),
-                        child: Text(
-                          'Rs. ${calculation.totalBill.toStringAsFixed(0)}',
-                          key: ValueKey(calculation.totalBill.round()),
-                          style: Theme.of(context)
-                              .textTheme
-                              .headlineMedium
-                              ?.copyWith(
-                                fontWeight: FontWeight.w800,
-                                color: Theme.of(context).colorScheme.onSurface,
-                              ),
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${calculation.totalUnits.toStringAsFixed(1)} kWh / month',
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      if (calculation.peakUnits > 0) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          'Off-Peak: ${calculation.offPeakUnits.toStringAsFixed(1)} kWh • Peak: ${calculation.peakUnits.toStringAsFixed(1)} kWh',
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                color: Colors.grey.shade600,
-                              ),
-                        ),
-                      ],
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 12),
                 FilledButton.icon(
                   onPressed: onBreakdownPressed,
                   icon: const Icon(Icons.analytics_outlined, size: 18),
                   label: const Text('Breakdown'),
                   style: FilledButton.styleFrom(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 10),
+                        horizontal: 14, vertical: 8),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
@@ -101,6 +60,41 @@ class BillSummaryCard extends StatelessWidget {
                 ),
               ],
             ),
+            const SizedBox(height: 10),
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 250),
+              child: Text(
+                'Rs. ${calculation.totalBill.toStringAsFixed(0)}',
+                key: ValueKey(calculation.totalBill.round()),
+                style: Theme.of(context)
+                    .textTheme
+                    .headlineMedium
+                    ?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${calculation.totalUnits.toStringAsFixed(1)} kWh / month',
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+            if (calculation.peakUnits > 0) ...[
+              const SizedBox(height: 2),
+              Text(
+                'Off-Peak: ${calculation.offPeakUnits.toStringAsFixed(1)} kWh • Peak: ${calculation.peakUnits.toStringAsFixed(1)} kWh',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Colors.grey.shade600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+              ),
+            ],
             const SizedBox(height: 16),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -120,6 +114,7 @@ class BillSummaryCard extends StatelessWidget {
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
                         color: progressColor,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ],

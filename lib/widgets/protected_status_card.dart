@@ -62,9 +62,9 @@ class ProtectedStatusCard extends StatelessWidget {
       duration: const Duration(milliseconds: 300),
       curve: Curves.easeInOut,
       decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
+        color: color.withAlpha(25),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: color.withOpacity(0.5), width: 1.5),
+        border: Border.all(color: color.withAlpha(128), width: 1.5),
       ),
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -75,7 +75,7 @@ class ProtectedStatusCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: color.withOpacity(0.18),
+                  color: color.withAlpha(46),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(icon, color: color, size: 24),
@@ -114,7 +114,7 @@ class ProtectedStatusCard extends StatelessWidget {
                               color: Theme.of(context)
                                   .colorScheme
                                   .primary
-                                  .withOpacity(0.15),
+                                  .withAlpha(38),
                               borderRadius: BorderRadius.circular(4),
                             ),
                             child: const Text(

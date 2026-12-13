@@ -83,7 +83,7 @@ class ConsumptionTrendChart extends StatelessWidget {
                   maxUnits: maxUnits,
                   primaryColor: theme.colorScheme.primary,
                   warningColor: Colors.orange.shade800,
-                  gridColor: theme.colorScheme.outlineVariant.withOpacity(0.5),
+                  gridColor: theme.colorScheme.outlineVariant.withAlpha(128),
                   textColor: theme.textTheme.bodySmall?.color ?? Colors.grey,
                 ),
               ),
@@ -120,7 +120,7 @@ class _TrendChartPainter extends CustomPainter {
     final barWidth = size.width / (bills.length * 2);
 
     final linePaint = Paint()
-      ..color = warningColor.withOpacity(0.7)
+      ..color = warningColor.withAlpha(178)
       ..strokeWidth = 1.5
       ..style = PaintingStyle.stroke;
 
