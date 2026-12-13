@@ -28,19 +28,17 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   @override
   Widget build(BuildContext context) {
     final List<Widget> screens = [
-      SizedBox.expand(
-        child: DashboardScreen(
-          isDarkMode: widget.isDarkMode,
-          onThemeChanged: widget.onThemeChanged,
-          onNavigateTab: (index) {
-            setState(() => _currentIndex = index);
-          },
-        ),
+      DashboardScreen(
+        isDarkMode: widget.isDarkMode,
+        onThemeChanged: widget.onThemeChanged,
+        onNavigateTab: (index) {
+          setState(() => _currentIndex = index);
+        },
       ),
-      const SizedBox.expand(child: NepraCalculatorScreen()),
-      const SizedBox.expand(child: AppliancesScreen()),
-      const SizedBox.expand(child: EnergyHubScreen()),
-      const SizedBox.expand(child: HistoryScreen()),
+      const NepraCalculatorScreen(),
+      const AppliancesScreen(),
+      const EnergyHubScreen(),
+      const HistoryScreen(),
     ];
 
     return Scaffold(
