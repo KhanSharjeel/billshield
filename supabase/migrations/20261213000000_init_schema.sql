@@ -1,4 +1,4 @@
--- BillShield Supabase PostgreSQL Final Production Migration
+﻿-- BillShield Supabase PostgreSQL Final Production Migration
 -- Target: Supabase Free (PostgreSQL) with Strict Least-Privilege Grants, RLS & Integrity Constraints
 
 CREATE OR REPLACE FUNCTION public.handle_updated_at()
@@ -128,11 +128,12 @@ REVOKE ALL ON public.profiles, public.households, public.appliances, public.elec
 GRANT USAGE ON SCHEMA public TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.profiles, public.households, public.appliances, public.electricity_bills, public.consumption_history, public.solar_configurations, public.battery_configurations, public.user_preferences TO authenticated;
 
-CREATE POLICY "Users can manage profile" ON public.profiles TO authenticated FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
-CREATE POLICY "Users can manage households" ON public.households TO authenticated FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
-CREATE POLICY "Users can manage appliances" ON public.appliances TO authenticated FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
-CREATE POLICY "Users can manage bills" ON public.electricity_bills TO authenticated FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
-CREATE POLICY "Users can manage consumption" ON public.consumption_history TO authenticated FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
-CREATE POLICY "Users can manage solar" ON public.solar_configurations TO authenticated FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
-CREATE POLICY "Users can manage battery" ON public.battery_configurations TO authenticated FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
-CREATE POLICY "Users can manage preferences" ON public.user_preferences TO authenticated FOR ALL USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users can manage profile" ON public.profiles FOR ALL TO authenticated USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users can manage households" ON public.households FOR ALL TO authenticated USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users can manage appliances" ON public.appliances FOR ALL TO authenticated USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users can manage bills" ON public.electricity_bills FOR ALL TO authenticated USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users can manage consumption" ON public.consumption_history FOR ALL TO authenticated USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users can manage solar" ON public.solar_configurations FOR ALL TO authenticated USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users can manage battery" ON public.battery_configurations FOR ALL TO authenticated USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users can manage preferences" ON public.user_preferences FOR ALL TO authenticated USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+
