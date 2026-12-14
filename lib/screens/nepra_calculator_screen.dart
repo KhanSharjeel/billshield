@@ -15,7 +15,6 @@ class NepraCalculatorScreen extends StatefulWidget {
 
 class _NepraCalculatorScreenState extends State<NepraCalculatorScreen> {
   int _currentStep = 0;
-
   String _providerCode = 'IESCO';
   bool _isThreePhase = false;
   final TextEditingController _unitsController = TextEditingController(text: '180');
@@ -48,7 +47,6 @@ class _NepraCalculatorScreenState extends State<NepraCalculatorScreen> {
     final qtaRate = double.tryParse(_qtaController.text.trim()) ?? 1.75;
     final fixedCharges = double.tryParse(_fixedController.text.trim()) ?? 0.0;
 
-    // Build synthetic appliance list matching the user input units for NepraTariffService
     final mockAppliances = <ApplianceItem>[];
     if (offPeakUnits > 0) {
       mockAppliances.add(
@@ -90,10 +88,33 @@ class _NepraCalculatorScreenState extends State<NepraCalculatorScreen> {
     });
   }
 
+  void _nextStep() {
+    if (_currentStep < 3) {
+      setState(() => _currentStep += 1);
+    } else {
+      _calculate();
+      if (_resultCalculation != null) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => BillBreakdownScreen(calculation: _resultCalculation!),
+          ),
+        );
+      }
+    }
+  }
+
+  void _prevStep() {
+    if (_currentStep > 0) {
+      setState(() => _currentStep -= 1);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final provider = ElectricityProvider.findByCode(_providerCode);
+    final isLastStep = _currentStep == 3;
 
     return Scaffold(
       appBar: AppBar(
@@ -102,200 +123,84 @@ class _NepraCalculatorScreenState extends State<NepraCalculatorScreen> {
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 820),
-          child: Stepper(
-            type: StepperType.vertical,
-            currentStep: _currentStep,
-            onStepTapped: (step) => setState(() => _currentStep = step),
-            onStepContinue: () {
-              if (_currentStep < 3) {
-                setState(() => _currentStep += 1);
-              } else {
-                _calculate();
-                if (_resultCalculation != null) {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => BillBreakdownScreen(calculation: _resultCalculation!),
-                    ),
-                  );
-                }
-              }
-            },
-            onStepCancel: () {
-              if (_currentStep > 0) {
-                setState(() => _currentStep -= 1);
-              }
-            },
-            controlsBuilder: (context, details) {
-              final isLastStep = _currentStep == 3;
-              return Padding(
-                padding: const EdgeInsets.only(top: 16),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: FilledButton.icon(
-                        onPressed: details.onStepContinue,
-                        icon: Icon(isLastStep ? Icons.calculate : Icons.arrow_forward),
-                        label: Text(isLastStep ? 'Calculate Total Bill' : 'Next Step'),
-                      ),
-                    ),
-                    if (_currentStep > 0) ...[
-                      const SizedBox(width: 10),
-                      OutlinedButton(
-                        onPressed: details.onStepCancel,
-                        child: const Text('Back'),
-                      ),
-                    ],
-                  ],
-                ),
-              );
-            },
-            steps: [
-              // Step 1: Connection & DISCO
-              Step(
-                title: const Text('1. Electricity DISCO & Connection'),
-                subtitle: Text('${provider.code} • ${provider.fullName}'),
-                isActive: _currentStep >= 0,
-                content: Column(
-                  children: [
-                    Card(
-                      child: ListTile(
-                        leading: CircleAvatar(
-                          backgroundColor: theme.colorScheme.primary.withAlpha(30),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+            children: [
+              // Step Indicator header
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: List.generate(4, (i) {
+                  const titles = ['DISCO', 'Consumption', 'Peak TOU', 'Surcharges'];
+                  final active = i == _currentStep;
+                  final passed = i < _currentStep;
+                  return InkWell(
+                    onTap: () => setState(() => _currentStep = i),
+                    child: Column(
+                      children: [
+                        CircleAvatar(
+                          radius: 14,
+                          backgroundColor: active
+                              ? theme.colorScheme.primary
+                              : (passed ? Colors.green : Colors.grey.shade300),
                           child: Text(
-                            provider.code.substring(0, 1),
+                            '',
                             style: TextStyle(
-                              color: theme.colorScheme.primary,
+                              color: active || passed ? Colors.white : Colors.black87,
+                              fontSize: 12,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
                         ),
-                        title: Text('${provider.code} — ${provider.fullName}'),
-                        subtitle: Text(provider.coverageArea),
-                        trailing: const Icon(Icons.arrow_drop_down),
-                        onTap: () {
-                          ProviderSelectionSheet.show(
-                            context: context,
-                            selectedProviderCode: _providerCode,
-                            onProviderSelected: (p) {
-                              setState(() => _providerCode = p.code);
-                            },
-                          );
-                        },
-                      ),
-                    ),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Three-Phase Connection'),
-                      subtitle: const Text('Applies Rs. 100 meter rent and heavy load rules'),
-                      value: _isThreePhase,
-                      onChanged: (val) => setState(() => _isThreePhase = val),
-                    ),
-                  ],
-                ),
-              ),
-
-              // Step 2: Consumption
-              Step(
-                title: const Text('2. Electricity Consumption (kWh)'),
-                subtitle: Text('${_unitsController.text} units/month'),
-                isActive: _currentStep >= 1,
-                content: Column(
-                  children: [
-                    TextField(
-                      controller: _unitsController,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      decoration: const InputDecoration(
-                        labelText: 'Monthly Consumed Units (kWh)',
-                        hintText: 'e.g. 180',
-                        prefixIcon: Icon(Icons.speed_rounded),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('6-Month Unprotected Rule Lock'),
-                      subtitle: const Text('Exceeding 200u in any past 6 months forces Unprotected status'),
-                      value: _is6MonthLocked,
-                      onChanged: (val) => setState(() => _is6MonthLocked = val),
-                    ),
-                  ],
-                ),
-              ),
-
-              // Step 3: TOU Peak Hours
-              Step(
-                title: const Text('3. Time-Of-Use Peak Units'),
-                subtitle: Text('${_peakUnitsController.text} peak kWh'),
-                isActive: _currentStep >= 2,
-                content: Column(
-                  children: [
-                    TextField(
-                      controller: _peakUnitsController,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      decoration: const InputDecoration(
-                        labelText: 'Peak Hours Consumed Units (6 PM – 10 PM)',
-                        hintText: '0',
-                        prefixIcon: Icon(Icons.flash_on_rounded),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Peak hours are billed at Rs. 48.00/kWh as per NEPRA TOU regulations.',
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
-
-              // Step 4: Surcharges & Fees
-              Step(
-                title: const Text('4. FPA, QTA & Surcharges'),
-                subtitle: Text('FPA: Rs. ${_fpaController.text} • QTA: Rs. ${_qtaController.text}'),
-                isActive: _currentStep >= 3,
-                content: Column(
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _fpaController,
-                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                            decoration: const InputDecoration(labelText: 'FPA (Rs./u)'),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextField(
-                            controller: _qtaController,
-                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                            decoration: const InputDecoration(labelText: 'QTA (Rs./u)'),
+                        const SizedBox(height: 4),
+                        Text(
+                          titles[i],
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: active ? FontWeight.bold : FontWeight.normal,
+                            color: active ? theme.colorScheme.primary : theme.textTheme.bodySmall?.color,
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: CheckboxListTile(
-                            contentPadding: EdgeInsets.zero,
-                            title: const Text('Meter Rent'),
-                            value: _includeMeterRent,
-                            onChanged: (v) => setState(() => _includeMeterRent = v ?? true),
+                  );
+                }),
+              ),
+              const Divider(height: 24),
+
+              // Active Step Card Content
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        _getStepTitle(_currentStep),
+                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 16),
+                      _buildStepBody(provider, theme),
+                      const SizedBox(height: 24),
+                      Row(
+                        children: [
+                          if (_currentStep > 0) ...[
+                            OutlinedButton(
+                              onPressed: _prevStep,
+                              child: const Text('Back'),
+                            ),
+                            const SizedBox(width: 12),
+                          ],
+                          Expanded(
+                            child: FilledButton.icon(
+                              onPressed: _nextStep,
+                              icon: Icon(isLastStep ? Icons.calculate : Icons.arrow_forward),
+                              label: Text(isLastStep ? 'Calculate Total Bill' : 'Next Step'),
+                            ),
                           ),
-                        ),
-                        Expanded(
-                          child: CheckboxListTile(
-                            contentPadding: EdgeInsets.zero,
-                            title: const Text('PTV Fee (Rs. 35)'),
-                            value: _includeTvFee,
-                            onChanged: (v) => setState(() => _includeTvFee = v ?? false),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -303,5 +208,145 @@ class _NepraCalculatorScreenState extends State<NepraCalculatorScreen> {
         ),
       ),
     );
+  }
+
+  String _getStepTitle(int step) {
+    switch (step) {
+      case 0:
+        return '1. Electricity DISCO & Connection';
+      case 1:
+        return '2. Electricity Consumption (kWh)';
+      case 2:
+        return '3. Time-Of-Use Peak Units';
+      case 3:
+      default:
+        return '4. FPA, QTA & Surcharges';
+    }
+  }
+
+  Widget _buildStepBody(ElectricityProvider provider, ThemeData theme) {
+    switch (_currentStep) {
+      case 0:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () {
+                ProviderSelectionSheet.show(
+                  context: context,
+                  selectedProviderCode: _providerCode,
+                  onProviderSelected: (p) {
+                    setState(() => _providerCode = p.code);
+                  },
+                );
+              },
+              child: InputDecorator(
+                decoration: const InputDecoration(
+                  labelText: 'Electricity DISCO',
+                  border: OutlineInputBorder(),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(' — ', style: const TextStyle(fontWeight: FontWeight.w600)),
+                    const Icon(Icons.arrow_drop_down),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Three-Phase Connection'),
+              subtitle: const Text('Applies Rs. 100 meter rent and heavy load rules'),
+              value: _isThreePhase,
+              onChanged: (val) => setState(() => _isThreePhase = val),
+            ),
+          ],
+        );
+      case 1:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: _unitsController,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(
+                labelText: 'Monthly Consumed Units (kWh)',
+                hintText: 'e.g. 180',
+                prefixIcon: Icon(Icons.speed_rounded),
+              ),
+            ),
+            const SizedBox(height: 12),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('6-Month Unprotected Rule Lock'),
+              subtitle: const Text('Exceeding 200u in any past 6 months forces Unprotected status'),
+              value: _is6MonthLocked,
+              onChanged: (val) => setState(() => _is6MonthLocked = val),
+            ),
+          ],
+        );
+      case 2:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: _peakUnitsController,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(
+                labelText: 'Peak Hours Consumed Units (6 PM – 10 PM)',
+                hintText: '0',
+                prefixIcon: Icon(Icons.flash_on_rounded),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'Peak hours are billed at Rs. 48.00/kWh as per NEPRA TOU regulations.',
+              style: theme.textTheme.bodySmall,
+            ),
+          ],
+        );
+      case 3:
+      default:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _fpaController,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(labelText: 'FPA (Rs./u)'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: TextField(
+                    controller: _qtaController,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(labelText: 'QTA (Rs./u)'),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Include Meter Rent'),
+              value: _includeMeterRent,
+              onChanged: (v) => setState(() => _includeMeterRent = v),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Include PTV Fee (Rs. 35)'),
+              value: _includeTvFee,
+              onChanged: (v) => setState(() => _includeTvFee = v),
+            ),
+          ],
+        );
+    }
   }
 }

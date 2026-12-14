@@ -16,6 +16,7 @@ class LimelightNavigationBar extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final bgColor = isDark ? AppColors.darkCard : AppColors.lightCard;
     final borderColor = isDark ? AppColors.darkLine : AppColors.line;
+    final bottomPadding = MediaQuery.of(context).padding.bottom;
 
     final items = [
       {'icon': Icons.grid_view_rounded, 'label': 'Home'},
@@ -26,7 +27,8 @@ class LimelightNavigationBar extends StatelessWidget {
     ];
 
     return Container(
-      height: 72,
+      height: 64 + bottomPadding,
+      padding: EdgeInsets.only(bottom: bottomPadding),
       decoration: BoxDecoration(
         color: bgColor,
         border: Border(top: BorderSide(color: borderColor, width: 1)),
