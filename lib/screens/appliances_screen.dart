@@ -5,6 +5,8 @@ import 'package:billshield/services/hive_storage_service.dart';
 import 'package:billshield/services/nepra_tariff_service.dart';
 import 'package:billshield/widgets/appliance_tile.dart';
 import 'package:billshield/widgets/quick_add_appliance.dart';
+import 'package:billshield/screens/bill_breakdown_screen.dart';
+
 
 class AppliancesScreen extends StatefulWidget {
   const AppliancesScreen({super.key});
@@ -193,6 +195,54 @@ class _AppliancesScreenState extends State<AppliancesScreen> {
         icon: const Icon(Icons.add_rounded),
         label: const Text('Add Appliance'),
       ),
+      bottomNavigationBar: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: th.colorScheme.surface,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.08),
+              blurRadius: 10,
+              offset: const Offset(0, -4),
+            ),
+          ],
+        ),
+        child: SafeArea(
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Total Monthly Est.', style: TextStyle(fontSize: 11, color: Colors.grey)),
+                    Text(
+                      'Rs. ${calc.totalBill.toStringAsFixed(0)}',
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: th.colorScheme.primary),
+                    ),
+                  ],
+                ),
+              ),
+              FilledButton.icon(
+                onPressed: _l.isEmpty
+                    ? null
+                    : () async {
+                        await _save();
+                        if (!mounted) return;
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => BillBreakdownScreen(calculation: calc),
+                          ),
+                        );
+                      },
+                icon: const Icon(Icons.calculate_rounded),
+                label: const Text('Calculate Electricity Bill'),
+              ),
+            ],
+          ),
+        ),
+      ),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 820),
@@ -208,19 +258,19 @@ class _AppliancesScreenState extends State<AppliancesScreen> {
                       Column(children: [
                         Text('Load', style: TextStyle(color: th.colorScheme.onSurfaceVariant, fontSize: 12)),
                         const SizedBox(height: 4),
-                        Text(' W', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                        Text('${_l.fold(0.0, (s, i) => s + (i.watts * i.quantity)).toStringAsFixed(0)} W', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
                       ]),
                       Container(width: 1, height: 30, color: th.colorScheme.outlineVariant),
                       Column(children: [
                         Text('Units', style: TextStyle(color: th.colorScheme.onSurfaceVariant, fontSize: 12)),
                         const SizedBox(height: 4),
-                        Text(' kWh', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: th.colorScheme.primary)),
+                        Text('${ApplianceCalculator.calculateTotalMonthlyUnits(_l).toStringAsFixed(1)} kWh', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: th.colorScheme.primary)),
                       ]),
                       Container(width: 1, height: 30, color: th.colorScheme.outlineVariant),
                       Column(children: [
                         Text('Items', style: TextStyle(color: th.colorScheme.onSurfaceVariant, fontSize: 12)),
                         const SizedBox(height: 4),
-                        Text('', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                        Text('${_l.fold(0, (s, i) => s + i.quantity)} total', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
                       ]),
                     ],
                   ),
@@ -232,12 +282,7 @@ class _AppliancesScreenState extends State<AppliancesScreen> {
                 children: [
                   Expanded(
                     child: FilledButton.icon(
-                      onPressed: () {
-                        // Scroll to quick-add or show library
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Select a preset bundle or quick-add preset below.')),
-                        );
-                      },
+                      onPressed: () => _showApplianceDialog(),
                       icon: const Icon(Icons.add_rounded, size: 18),
                       label: const Text('Add Appliance'),
                     ),
@@ -266,7 +311,7 @@ class _AppliancesScreenState extends State<AppliancesScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('Configured ()', style: th.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold)),
+                  Text('Configured (${_l.length} types, ${_l.fold(0, (s, i) => s + i.quantity)} total items)', style: th.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold)),
                   if (_l.isNotEmpty)
                     TextButton(onPressed: () { setState(() => _l.clear()); _save(); }, child: const Text('Clear All')),
                 ],
