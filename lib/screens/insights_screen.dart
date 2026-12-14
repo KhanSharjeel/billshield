@@ -4,6 +4,7 @@ import 'package:billshield/database/app_database.dart';
 import 'package:billshield/services/hive_storage_service.dart';
 import 'package:billshield/widgets/consumption_trend_chart.dart';
 import 'package:billshield/widgets/energy_donut_chart.dart';
+import 'package:billshield/widgets/smart_alerts_card.dart';
 import 'package:billshield/models/appliance_item.dart';
 
 class InsightsScreen extends StatefulWidget {
@@ -66,6 +67,8 @@ class _InsightsScreenState extends State<InsightsScreen> {
     final totalSavedKwh = _savedBills.fold(0.0, (sum, b) => sum + b.totalUnits);
     final totalSavedBill = _savedBills.fold(0.0, (sum, b) => sum + b.totalBill);
     final avgMonthlyBill = _savedBills.isNotEmpty ? totalSavedBill / _savedBills.length : 0.0;
+    final avgMonthlyUnits = _savedBills.isNotEmpty ? totalSavedKwh / _savedBills.length : 180.0;
+    final latestBill = _savedBills.isNotEmpty ? _savedBills.last : null;
 
     return Scaffold(
       appBar: AppBar(
@@ -141,6 +144,14 @@ class _InsightsScreenState extends State<InsightsScreen> {
                     ],
                   ),
                 ),
+              ),
+              const SizedBox(height: 12),
+
+              // Smart Alerts & Recommendations Card
+              SmartAlertsCard(
+                latestCalculation: latestBill,
+                totalUnits: avgMonthlyUnits,
+                isProtected: latestBill?.isProtected ?? (avgMonthlyUnits <= 200),
               ),
               const SizedBox(height: 12),
 
