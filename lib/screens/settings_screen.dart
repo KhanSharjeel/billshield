@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:billshield/models/electricity_provider.dart';
 import 'package:billshield/database/app_database.dart';
 import 'package:billshield/services/mysql_sync_service.dart';
+import 'package:billshield/widgets/bill_shield_logo.dart';
 
 class SettingsScreen extends StatefulWidget {
   final bool isDarkMode;
@@ -303,7 +304,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const Center(
                 child: Column(
                   children: [
-                    Icon(Icons.shield, size: 36, color: Colors.teal),
+                    BillShieldLogo(size: 40),
                     SizedBox(height: 6),
                     Text(
                       'BillShield v1.0.0',
