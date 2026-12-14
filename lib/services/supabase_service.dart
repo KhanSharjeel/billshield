@@ -7,13 +7,13 @@ class SupabaseService {
 
   static Future<void> initialize({
     required String url,
-    required String anonKey,
+    required String publishableKey,
   }) async {
     if (_isInitialized) return;
     try {
       await Supabase.initialize(
         url: url,
-        anonKey: anonKey,
+        publishableKey: publishableKey,
       );
       _isInitialized = true;
     } catch (e) {

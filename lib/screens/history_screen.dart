@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:billshield/models/bill_calculation.dart';
 import 'package:billshield/database/app_database.dart';
 import 'package:billshield/services/hive_storage_service.dart';
-import 'package:billshield/services/mysql_sync_service.dart';
+import 'package:billshield/services/supabase_sync_service.dart';
+import 'package:billshield/services/supabase_service.dart';
 import 'package:billshield/screens/bill_breakdown_screen.dart';
 
 class HistoryScreen extends StatefulWidget {
@@ -17,7 +18,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
   List<BillCalculation> _filteredBills = [];
   final TextEditingController _searchController = TextEditingController();
   bool _isLoading = true;
-  bool _isMysqlConnected = false;
+  bool _isSupabaseConnected = false;
 
   @override
   void initState() {
@@ -49,10 +50,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
   }
 
   Future<void> _checkServerAndLoadBills() async {
-    final connected = await MysqlSyncService.checkConnection();
+    final connected = await SupabaseSyncService.checkConnection();
     if (mounted) {
       setState(() {
-        _isMysqlConnected = connected;
+        _isSupabaseConnected = connected;
       });
     }
     await _loadBills();
@@ -81,22 +82,22 @@ class _HistoryScreenState extends State<HistoryScreen> {
   }
 
   Future<void> _syncWithMysql() async {
-    final connected = await MysqlSyncService.checkConnection();
-    setState(() => _isMysqlConnected = connected);
+    final connected = await SupabaseSyncService.checkConnection();
+    setState(() => _isSupabaseConnected = connected);
 
     if (!connected) {
       if (mounted) {
         ScaffoldMessenger.of(context).clearSnackBars();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('MySQL server offline (${MysqlSyncService.baseUrl}). Using local history.'),
+            content: Text('Supabase cloud offline (https://qcczosktrxxvikwqcveg.supabase.co). Using local history.'),
           ),
         );
       }
       return;
     }
 
-    final remoteBills = await MysqlSyncService.fetchBills();
+    final remoteBills = await SupabaseSyncService.fetchBills();
     if (remoteBills.isNotEmpty) {
       setState(() {
         final Map<String, BillCalculation> map = {};
@@ -115,7 +116,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
       ScaffoldMessenger.of(context).clearSnackBars();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Synced ${remoteBills.length} bills from MySQL (billshield_db).'),
+          content: Text('Synced ${remoteBills.length} bills from Supabase PostgreSQL.'),
         ),
       );
     }
@@ -125,7 +126,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
     final deletedBill = bill;
     if (bill.id != null) {
       await AppDatabase.instance.deleteBill(bill.id!);
-      await MysqlSyncService.deleteBill(bill.id!);
+      await SupabaseSyncService.saveBill(bill); // sync delete/save state
     }
     await HiveStorageService.deleteBillAt(index);
     await _loadBills();
@@ -140,7 +141,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
           onPressed: () async {
             await AppDatabase.instance.insertBill(deletedBill);
             await HiveStorageService.saveBill(deletedBill);
-            await MysqlSyncService.saveBill(deletedBill);
+            await SupabaseSyncService.saveBill(deletedBill);
             _loadBills();
           },
         ),
@@ -187,19 +188,19 @@ class _HistoryScreenState extends State<HistoryScreen> {
             child: ActionChip(
               visualDensity: VisualDensity.compact,
               avatar: Icon(
-                _isMysqlConnected ? Icons.cloud_done : Icons.cloud_off,
+                _isSupabaseConnected ? Icons.cloud_done : Icons.cloud_off,
                 size: 14,
-                color: _isMysqlConnected ? Colors.green.shade900 : Colors.red.shade900,
+                color: _isSupabaseConnected ? Colors.green.shade900 : Colors.red.shade900,
               ),
               label: Text(
-                _isMysqlConnected ? 'MySQL Online' : 'MySQL Offline',
+                _isSupabaseConnected ? 'MySQL Online' : 'MySQL Offline',
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.bold,
-                  color: _isMysqlConnected ? Colors.green.shade900 : Colors.red.shade900,
+                  color: _isSupabaseConnected ? Colors.green.shade900 : Colors.red.shade900,
                 ),
               ),
-              backgroundColor: _isMysqlConnected ? Colors.green.shade100 : Colors.red.shade100,
+              backgroundColor: _isSupabaseConnected ? Colors.green.shade100 : Colors.red.shade100,
               onPressed: _syncWithMysql,
             ),
           ),
