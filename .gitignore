@@ -59,3 +59,17 @@ app.*.map.json
 *.keystore
 key.properties
 node_modules/
+
+
+# Website downloads and APK binaries
+website/public/downloads/*.apk
+
+# Website generated files
+/website/node_modules/
+/website/.next/
+/website/out/
+/website/.vercel/
+/website/public/downloads/
+/website/.env*
+*.apk
+*.aab
