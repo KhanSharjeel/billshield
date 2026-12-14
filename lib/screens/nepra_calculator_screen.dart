@@ -249,7 +249,7 @@ class _NepraCalculatorScreenState extends State<NepraCalculatorScreen> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(' — ', style: const TextStyle(fontWeight: FontWeight.w600)),
+                    Text('${provider.code} — ${provider.fullName}', style: const TextStyle(fontWeight: FontWeight.w600)),
                     const Icon(Icons.arrow_drop_down),
                   ],
                 ),
