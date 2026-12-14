@@ -96,6 +96,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           onPressed: () async {
                             if (SupabaseService.client?.auth.currentUser != null) {
                               await SupabaseSyncService.signOut();
+                              if (!context.mounted) return;
                               setState(() {});
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(content: Text('Signed out from Supabase.')),
@@ -105,6 +106,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 context,
                                 MaterialPageRoute(builder: (_) => const AuthScreen()),
                               );
+                              if (!context.mounted) return;
                               setState(() {});
                             }
                           },

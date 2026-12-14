@@ -6,6 +6,8 @@ import 'package:billshield/services/nepra_tariff_service.dart';
 import 'package:billshield/widgets/appliance_tile.dart';
 import 'package:billshield/widgets/quick_add_appliance.dart';
 import 'package:billshield/screens/bill_breakdown_screen.dart';
+import 'package:billshield/services/appliance_calculator.dart';
+
 
 
 class AppliancesScreen extends StatefulWidget {
@@ -201,7 +203,7 @@ class _AppliancesScreenState extends State<AppliancesScreen> {
           color: th.colorScheme.surface,
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.08),
+              color: Colors.black.withValues(alpha: 0.08),
               blurRadius: 10,
               offset: const Offset(0, -4),
             ),
@@ -228,7 +230,7 @@ class _AppliancesScreenState extends State<AppliancesScreen> {
                     ? null
                     : () async {
                         await _save();
-                        if (!mounted) return;
+                        if (!context.mounted) return;
                         Navigator.push(
                           context,
                           MaterialPageRoute(
