@@ -6,6 +6,7 @@ import 'package:billshield/services/hive_storage_service.dart';
 import 'package:billshield/services/supabase_sync_service.dart';
 import 'package:billshield/services/pdf_report_service.dart';
 import 'package:billshield/screens/comparison_screen.dart';
+import 'package:billshield/widgets/calculation_transparency_widget.dart';
 
 class BillBreakdownScreen extends StatefulWidget {
   final BillCalculation calculation;
@@ -412,6 +413,19 @@ class _BillBreakdownScreenState extends State<BillBreakdownScreen> {
                     ),
                   );
                 },
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                ),
+                icon: const Icon(Icons.rule_rounded, color: Colors.teal),
+                label: const Text('Calculation Transparency Mode', style: TextStyle(fontWeight: FontWeight.bold)),
+                onPressed: () => CalculationTransparencyWidget.show(
+                  context: context,
+                  calculation: _currentCalculation,
+                ),
               ),
               const SizedBox(height: 12),
               Row(
