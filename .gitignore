@@ -73,3 +73,5 @@ website/public/downloads/*.apk
 /website/.env*
 *.apk
 *.aab
+
+/website_backup/
