@@ -307,6 +307,17 @@ class BillBreakdownScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 16),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF0F766E),
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                ),
+                icon: const Icon(Icons.picture_as_pdf_rounded),
+                label: const Text('Export Energy Audit PDF Report', style: TextStyle(fontWeight: FontWeight.bold)),
+                onPressed: () => _exportPdfReport(context),
+              ),
+              const SizedBox(height: 12),
               Row(
                 children: [
                   Expanded(
