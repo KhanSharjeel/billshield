@@ -1,0 +1,16 @@
+Class Name,File Path,Class Type,Responsibility,Methods,Related Feature
+BillCalculation,lib/models/bill_calculation.dart,Model,Represents calculated bill breakdown,toMap / fromMap,Billing Engine
+ApplianceItem,lib/models/appliance_item.dart,Model,Represents household appliance load,monthlyUnits / toMap / fromMap,Appliance Manager
+ElectricityProvider,lib/models/electricity_provider.dart,Model,Defines 10 DISCO metadata and service areas,findByCode,Tariff Engine
+NepraTariffService,lib/services/nepra_tariff_service.dart,Service,Core NEPRA slab calculation engine,calculateBill / estimateApplianceMonthlyCost,Billing Engine
+WorkspaceState,lib/services/workspace_state.dart,Controller,Authoritative singleton ChangeNotifier for workspace state,load / save / updateAppliances,State Synchronization
+ProtectedEvaluatorService,lib/services/protected_evaluator_service.dart,Service,Evaluates 6-cycle historical protected consistency,assessHistory / evaluateProtected,Protected Consumer Evaluation
+SolarCalculator,lib/services/solar_calculator.dart,Service,Models PV sizing and net-metering offsets,calculateSolarOffset,Solar Management
+PdfReportService,lib/services/pdf_report_service.dart,Service,Generates audit report text and PDF summaries,generateAuditReportText,Audit PDF Export
+SupabaseSyncService,lib/services/supabase_sync_service.dart,Service,Handles Supabase cloud sync and remote CRUD,fetchBills / saveBill / deleteBill,Cloud Persistence
+DashboardScreen,lib/screens/dashboard_screen.dart,Screen,Main Home dashboard with energy gauges and summaries,_loadPersistedData / build,Dashboard Intelligence
+AppliancesScreen,lib/screens/appliances_screen.dart,Screen,Household appliances management workspace,_showApplianceDialog,Appliance Manager
+HistoryScreen,lib/screens/history_screen.dart,Screen,Saved bill simulations history with sync status,_loadBills / _deleteBillWithUndo,Bill History
+NepraCalculatorScreen,lib/screens/nepra_calculator_screen.dart,Screen,Step-by-step NEPRA tariff simulator,_calculate,Tariff Simulator
+AppDatabase,lib/database/app_database.dart,Service,Local SQLite database helper and migration manager,getSavedBills / saveActiveAppliances,Offline Persistence
+HiveStorageService,lib/services/hive_storage_service.dart,Service,Key-value local workspace cache,saveWorkspace / loadWorkspace,Local Caching
