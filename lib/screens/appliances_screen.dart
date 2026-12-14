@@ -186,18 +186,6 @@ class _AppliancesScreenState extends State<AppliancesScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Household Appliances'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.add_rounded),
-            tooltip: 'Add Custom Appliance',
-            onPressed: () => _showApplianceDialog(),
-          ),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _showApplianceDialog(),
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('Add Appliance'),
       ),
       bottomNavigationBar: Container(
         padding: const EdgeInsets.all(16),

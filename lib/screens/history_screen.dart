@@ -216,60 +216,51 @@ class _HistoryScreenState extends State<HistoryScreen> {
       appBar: AppBar(
         title: const Text('Saved Bill History'),
         actions: [
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: ActionChip(
-              visualDensity: VisualDensity.compact,
-              avatar: Icon(
-                _isSupabaseConnected ? Icons.cloud_done : Icons.cloud_off,
-                size: 14,
-                color: _isSupabaseConnected ? Colors.green.shade900 : Colors.red.shade900,
-              ),
-              label: Text(
-                _isSupabaseConnected ? 'Supabase Connected' : 'Supabase Offline',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                  color: _isSupabaseConnected ? Colors.green.shade900 : Colors.red.shade900,
-                ),
-              ),
-              backgroundColor: _isSupabaseConnected ? Colors.green.shade100 : Colors.red.shade100,
-              onPressed: _syncWithSupabase,
-            ),
-          ),
           IconButton(
             icon: const Icon(Icons.sync_rounded),
             tooltip: 'Sync Supabase',
             onPressed: _syncWithSupabase,
           ),
           if (_bills.isNotEmpty)
-            IconButton(
-              icon: const Icon(Icons.delete_sweep_rounded),
-              tooltip: 'Clear History',
-              onPressed: () {
-                showDialog(
-                  context: context,
-                  builder: (ctx) => AlertDialog(
-                    title: const Text('Clear History'),
-                    content: const Text(
-                      'Are you sure you want to delete all saved bill simulations?',
+            PopupMenuButton<String>(
+              onSelected: (val) {
+                if (val == 'clear') {
+                  showDialog(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      title: const Text('Clear History'),
+                      content: const Text(
+                        'Are you sure you want to delete all saved bill simulations?',
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(ctx),
+                          child: const Text('Cancel'),
+                        ),
+                        FilledButton(
+                          onPressed: () {
+                            Navigator.pop(ctx);
+                            _clearAllWithUndo();
+                          },
+                          child: const Text('Clear All'),
+                        ),
+                      ],
                     ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(ctx),
-                        child: const Text('Cancel'),
-                      ),
-                      FilledButton(
-                        onPressed: () {
-                          Navigator.pop(ctx);
-                          _clearAllWithUndo();
-                        },
-                        child: const Text('Clear All'),
-                      ),
+                  );
+                }
+              },
+              itemBuilder: (ctx) => [
+                const PopupMenuItem(
+                  value: 'clear',
+                  child: Row(
+                    children: [
+                      Icon(Icons.delete_sweep_rounded, color: Colors.red, size: 20),
+                      SizedBox(width: 8),
+                      Text('Clear History', style: TextStyle(color: Colors.red)),
                     ],
                   ),
-                );
-              },
+                ),
+              ],
             ),
         ],
       ),
@@ -278,6 +269,27 @@ class _HistoryScreenState extends State<HistoryScreen> {
           constraints: const BoxConstraints(maxWidth: 820),
           child: Column(
             children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                child: Row(
+                  children: [
+                    Icon(
+                      _isSupabaseConnected ? Icons.cloud_done : Icons.cloud_off,
+                      size: 16,
+                      color: _isSupabaseConnected ? Colors.green.shade700 : Colors.red.shade700,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      _isSupabaseConnected ? 'Supabase Connected' : 'Supabase Offline (Local Fallback)',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: _isSupabaseConnected ? Colors.green.shade800 : Colors.red.shade800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
               if (_bills.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),

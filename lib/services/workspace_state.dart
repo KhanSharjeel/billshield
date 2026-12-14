@@ -7,75 +7,144 @@ class WorkspaceState extends ChangeNotifier {
   static final WorkspaceState instance = WorkspaceState._internal();
   WorkspaceState._internal();
 
-  String provider = 'IESCO';
-  List<ApplianceItem> appliances = [];
-  double fpaRate = 2.50;
-  double qtaRate = 1.75;
-  double fixedCharges = 0.0;
-  bool includeMeterRent = true;
-  bool includeTvFee = false;
-  bool isThreePhase = false;
-  bool is6MonthUnprotectedLocked = false;
+  String _provider = 'IESCO';
+  List<ApplianceItem> _appliances = [];
+  double _fpaRate = 2.50;
+  double _qtaRate = 1.75;
+  double _fixedCharges = 0.0;
+  bool _includeMeterRent = true;
+  bool _includeTvFee = false;
+  bool _isThreePhase = false;
+  bool _is6MonthUnprotectedLocked = false;
 
-  bool get is6MonthLocked => is6MonthUnprotectedLocked;
-  set is6MonthLocked(bool val) {
-    is6MonthUnprotectedLocked = val;
-  }
+  bool _isLoading = false;
+  bool _isSaving = false;
+  String? _errorMessage;
+  int _writeSequence = 0;
+  bool _isLoaded = false;
 
-  Future<void> load() async {
+  String get provider => _provider;
+  set provider(String val) { _provider = val; notifyListeners(); save(); }
+
+  List<ApplianceItem> get appliances => List.unmodifiable(_appliances);
+
+  double get fpaRate => _fpaRate;
+  set fpaRate(double val) { _fpaRate = val; notifyListeners(); save(); }
+
+  double get qtaRate => _qtaRate;
+  set qtaRate(double val) { _qtaRate = val; notifyListeners(); save(); }
+
+  double get fixedCharges => _fixedCharges;
+  set fixedCharges(double val) { _fixedCharges = val; notifyListeners(); save(); }
+
+  bool get includeMeterRent => _includeMeterRent;
+  set includeMeterRent(bool val) { _includeMeterRent = val; notifyListeners(); save(); }
+
+  bool get includeTvFee => _includeTvFee;
+  set includeTvFee(bool val) { _includeTvFee = val; notifyListeners(); save(); }
+
+  bool get isThreePhase => _isThreePhase;
+  set isThreePhase(bool val) { _isThreePhase = val; notifyListeners(); save(); }
+
+  bool get is6MonthUnprotectedLocked => _is6MonthUnprotectedLocked;
+  set is6MonthUnprotectedLocked(bool val) { _is6MonthUnprotectedLocked = val; notifyListeners(); save(); }
+
+  bool get is6MonthLocked => _is6MonthUnprotectedLocked;
+  set is6MonthLocked(bool val) { _is6MonthUnprotectedLocked = val; notifyListeners(); save(); }
+
+  bool get isLoading => _isLoading;
+  bool get isSaving => _isSaving;
+  String? get errorMessage => _errorMessage;
+  bool get isLoaded => _isLoaded;
+
+  Future<void> load({bool force = false}) async {
+    if (_isLoading || (_isLoaded && !force)) return;
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
     try {
       final ws = HiveStorageService.loadWorkspace();
       if (ws != null) {
-        provider = ws['provider'] ?? 'IESCO';
-        appliances = List<ApplianceItem>.from(ws['appliances'] ?? []);
-        fpaRate = ws['fpaRate'] ?? 2.50;
-        qtaRate = ws['qtaRate'] ?? 1.75;
-        fixedCharges = ws['fixedCharges'] ?? 0.0;
-        includeMeterRent = ws['includeMeterRent'] ?? true;
-        includeTvFee = ws['includeTvFee'] ?? false;
-        isThreePhase = ws['isThreePhase'] ?? false;
-        is6MonthUnprotectedLocked = ws['is6MonthUnprotectedLocked'] ?? false;
+        _provider = ws['provider'] ?? 'IESCO';
+        _appliances = List<ApplianceItem>.from(ws['appliances'] ?? []);
+        _fpaRate = ws['fpaRate'] ?? 2.50;
+        _qtaRate = ws['qtaRate'] ?? 1.75;
+        _fixedCharges = ws['fixedCharges'] ?? 0.0;
+        _includeMeterRent = ws['includeMeterRent'] ?? true;
+        _includeTvFee = ws['includeTvFee'] ?? false;
+        _isThreePhase = ws['isThreePhase'] ?? false;
+        _is6MonthUnprotectedLocked = ws['is6MonthUnprotectedLocked'] ?? false;
       } else {
-        appliances = await AppDatabase.instance.getActiveAppliances();
+        _appliances = await AppDatabase.instance.getActiveAppliances();
       }
+      _isLoaded = true;
+    } catch (e) {
+      _errorMessage = 'Failed to load workspace state: ';
+    } finally {
+      _isLoading = false;
       notifyListeners();
-    } catch (_) {}
+    }
   }
 
   Future<void> save() async {
+    final int currentSeq = ++_writeSequence;
+    _isSaving = true;
+    _errorMessage = null;
+    notifyListeners();
+
     try {
-      await AppDatabase.instance.saveActiveAppliances(appliances);
-      await AppDatabase.instance.setSetting('provider', provider);
-      await AppDatabase.instance.setSetting('fpaRate', fpaRate.toString());
-      await AppDatabase.instance.setSetting('qtaRate', qtaRate.toString());
-      await AppDatabase.instance.setSetting('fixedCharges', fixedCharges.toString());
-      await AppDatabase.instance.setSetting('includeMeterRent', includeMeterRent.toString());
-      await AppDatabase.instance.setSetting('includeTvFee', includeTvFee.toString());
-      await AppDatabase.instance.setSetting('isThreePhase', isThreePhase.toString());
-      await AppDatabase.instance.setSetting('is6MonthUnprotectedLocked', is6MonthUnprotectedLocked.toString());
+      await AppDatabase.instance.saveActiveAppliances(_appliances);
+      await AppDatabase.instance.setSetting('provider', _provider);
+      await AppDatabase.instance.setSetting('fpaRate', _fpaRate.toString());
+      await AppDatabase.instance.setSetting('qtaRate', _qtaRate.toString());
+      await AppDatabase.instance.setSetting('fixedCharges', _fixedCharges.toString());
+      await AppDatabase.instance.setSetting('includeMeterRent', _includeMeterRent.toString());
+      await AppDatabase.instance.setSetting('includeTvFee', _includeTvFee.toString());
+      await AppDatabase.instance.setSetting('isThreePhase', _isThreePhase.toString());
+      await AppDatabase.instance.setSetting('is6MonthUnprotectedLocked', _is6MonthUnprotectedLocked.toString());
 
       await HiveStorageService.saveWorkspace(
-        provider: provider,
-        appliances: appliances,
-        fpaRate: fpaRate,
-        qtaRate: qtaRate,
-        fixedCharges: fixedCharges,
-        includeMeterRent: includeMeterRent,
-        includeTvFee: includeTvFee,
-        isThreePhase: isThreePhase,
-        is6MonthUnprotectedLocked: is6MonthUnprotectedLocked,
+        provider: _provider,
+        appliances: _appliances,
+        fpaRate: _fpaRate,
+        qtaRate: _qtaRate,
+        fixedCharges: _fixedCharges,
+        includeMeterRent: _includeMeterRent,
+        includeTvFee: _includeTvFee,
+        isThreePhase: _isThreePhase,
+        is6MonthUnprotectedLocked: _is6MonthUnprotectedLocked,
       );
-      notifyListeners();
-    } catch (_) {}
+    } catch (e) {
+      if (currentSeq == _writeSequence) {
+        _errorMessage = 'Failed to persist workspace state: ';
+      }
+    } finally {
+      if (currentSeq == _writeSequence) {
+        _isSaving = false;
+        notifyListeners();
+      }
+    }
   }
 
   void updateAppliances(List<ApplianceItem> newAppliances) {
-    appliances = List<ApplianceItem>.from(newAppliances);
+    _appliances = List<ApplianceItem>.from(newAppliances);
+    notifyListeners();
     save();
   }
 
   void updateProvider(String newProvider) {
-    provider = newProvider;
+    _provider = newProvider;
+    notifyListeners();
     save();
+  }
+
+  Future<void> resetForAuthTransition() async {
+    _provider = 'IESCO';
+    _appliances = [];
+    _isLoaded = false;
+    _writeSequence++;
+    notifyListeners();
+    await load(force: true);
   }
 }
