@@ -40,30 +40,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
   bool _isThreePhase = false;
   bool _is6MonthLocked = false;
 
-  List<ApplianceItem> _appliances = [
-    const ApplianceItem(
-      name: 'Ceiling Fan',
-      watts: 75,
-      quantity: 3,
-      dailyHours: 10,
-    ),
-    const ApplianceItem(
-      name: 'LED Bulbs',
-      watts: 12,
-      quantity: 6,
-      dailyHours: 6,
-    ),
-    const ApplianceItem(
-      name: 'Refrigerator',
-      watts: 160,
-      quantity: 1,
-      dailyHours: 14,
-    ),
-  ];
+  List<ApplianceItem> _appliances = [];
 
   @override
   void initState() {
     super.initState();
+    _loadPersistedData();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
     _loadPersistedData();
   }
 
