@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:billshield/models/appliance_item.dart';
-import 'package:billshield/database/app_database.dart';
-import 'package:billshield/services/hive_storage_service.dart';
 import 'package:billshield/services/nepra_tariff_service.dart';
 import 'package:billshield/widgets/appliance_tile.dart';
 import 'package:billshield/widgets/quick_add_appliance.dart';
 import 'package:billshield/screens/bill_breakdown_screen.dart';
+import 'package:billshield/services/workspace_state.dart';
 import 'package:billshield/services/appliance_calculator.dart';
+
 
 
 
@@ -18,31 +18,33 @@ class AppliancesScreen extends StatefulWidget {
 }
 
 class _AppliancesScreenState extends State<AppliancesScreen> {
-  List<ApplianceItem> _l = [];
   String _q = '';
 
   @override
   void initState() {
     super.initState();
-    _load();
+    WorkspaceState.instance.load();
+    WorkspaceState.instance.addListener(_onStateChanged);
   }
 
-  Future<void> _load() async {
-    try {
-      final ws = HiveStorageService.loadWorkspace();
-      List<ApplianceItem> items = [];
-      if (ws != null && ws['appliances'] is List) {
-        items = (ws['appliances'] as List).map((x) => x is ApplianceItem ? x : ApplianceItem.fromMap(x)).toList();
-      }
-      if (items.isEmpty) items = await AppDatabase.instance.getActiveAppliances();
-      if (mounted) setState(() => _l = items);
-    } catch (_) {}
+  @override
+  void dispose() {
+    WorkspaceState.instance.removeListener(_onStateChanged);
+    super.dispose();
+  }
+
+  void _onStateChanged() {
+    if (mounted) setState(() {});
+  }
+
+  List<ApplianceItem> get _l => WorkspaceState.instance.appliances;
+
+  void _update(List<ApplianceItem> list) {
+    WorkspaceState.instance.updateAppliances(list);
   }
 
   Future<void> _save() async {
-    await AppDatabase.instance.saveActiveAppliances(_l);
-    final ws = HiveStorageService.loadWorkspace() ?? {};
-    await HiveStorageService.saveWorkspace(provider: ws['provider'] ?? 'IESCO', appliances: _l, fpaRate: ws['fpaRate'] ?? 2.50, qtaRate: ws['qtaRate'] ?? 1.75, fixedCharges: ws['fixedCharges'] ?? 0.0, includeMeterRent: ws['includeMeterRent'] ?? true);
+    await WorkspaceState.instance.save();
   }
 
   void _showApplianceDialog({ApplianceItem? existing, int? index}) {
@@ -143,25 +145,25 @@ class _AppliancesScreenState extends State<AppliancesScreen> {
                         final qty = int.tryParse(qtyController.text) ?? 1;
                         final hours = double.tryParse(hoursController.text) ?? 0;
 
-                        if (name.isNotEmpty && watts > 0 && qty > 0 && hours > 0) {
-                          final newItem = ApplianceItem(
-                            id: existing?.id,
-                            name: name,
-                            watts: watts,
-                            quantity: qty,
-                            dailyHours: hours.clamp(0.1, 24.0),
-                            isPeakHours: isPeak,
-                          );
-                          setState(() {
+                          if (name.isNotEmpty && watts > 0 && qty > 0 && hours > 0) {
+                            final newItem = ApplianceItem(
+                              id: existing?.id,
+                              name: name,
+                              watts: watts,
+                              quantity: qty,
+                              dailyHours: hours.clamp(0.1, 24.0),
+                              isPeakHours: isPeak,
+                            );
+                            final updated = List<ApplianceItem>.from(_l);
                             if (isEditing) {
-                              _l[index] = newItem;
+                              updated[index] = newItem;
                             } else {
-                              _l.add(newItem);
+                              updated.add(newItem);
                             }
-                          });
-                          _save();
-                          Navigator.pop(ctx);
-                        }
+                            _update(updated);
+                            _save();
+                            Navigator.pop(ctx);
+                          }
                       },
                       child: Text(isEditing ? 'Save Changes' : 'Add Appliance'),
                     ),
@@ -301,8 +303,8 @@ class _AppliancesScreenState extends State<AppliancesScreen> {
               ),
               const SizedBox(height: 12),
               QuickAddApplianceSection(
-                onAddPreset: (p) { setState(() => _l.add(p)); _save(); },
-                onApplyHouseholdBundle: (b) { setState(() => _l = List<ApplianceItem>.from(b)); _save(); },
+                onAddPreset: (p) { _update(List.from(_l)..add(p)); _save(); },
+                onApplyHouseholdBundle: (b) { _update(b); _save(); },
               ),
               const SizedBox(height: 16),
               TextField(
@@ -315,7 +317,7 @@ class _AppliancesScreenState extends State<AppliancesScreen> {
                 children: [
                   Text('Configured (${_l.length} types, ${_l.fold(0, (s, i) => s + i.quantity)} total items)', style: th.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold)),
                   if (_l.isNotEmpty)
-                    TextButton(onPressed: () { setState(() => _l.clear()); _save(); }, child: const Text('Clear All')),
+                    TextButton(onPressed: () { _update([]); _save(); }, child: const Text('Clear All')),
                 ],
               ),
               const SizedBox(height: 6),
@@ -347,16 +349,24 @@ class _AppliancesScreenState extends State<AppliancesScreen> {
                   return ApplianceTile(
                     item: item,
                     estimatedMonthlyCost: cost,
-                    onDelete: () { setState(() => _l.remove(item)); _save(); },
+                    onDelete: () { _update(List.from(_l)..remove(item)); _save(); },
                     onQuantityChanged: (q) {
-                      final i = _l.indexOf(item);
-                      setState(() => _l[i] = item.copyWith(quantity: q));
-                      _save();
+                      final updated = List<ApplianceItem>.from(_l);
+                      final i = updated.indexOf(item);
+                      if (i != -1) {
+                        updated[i] = item.copyWith(quantity: q);
+                        _update(updated);
+                        _save();
+                      }
                     },
                     onPeakChanged: (p) {
-                      final i = _l.indexOf(item);
-                      setState(() => _l[i] = item.copyWith(isPeakHours: p));
-                      _save();
+                      final updated = List<ApplianceItem>.from(_l);
+                      final i = updated.indexOf(item);
+                      if (i != -1) {
+                        updated[i] = item.copyWith(isPeakHours: p);
+                        _update(updated);
+                        _save();
+                      }
                     },
                   );
                 }),
