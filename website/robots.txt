@@ -1,3 +1,3 @@
 User-agent: *
 Allow: /
-Sitemap: https://billshield.vercel.app/sitemap.xml
+Sitemap: https://billshield-pk.vercel.app/sitemap.xml
