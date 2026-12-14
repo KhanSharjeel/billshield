@@ -40,7 +40,7 @@ class _NepraCalculatorScreenState extends State<NepraCalculatorScreen> {
     super.dispose();
   }
 
-  void _calculate() {
+  BillCalculation _calculate() {
     final totalUnits = double.tryParse(_unitsController.text.trim()) ?? 0.0;
     final peakUnits = double.tryParse(_peakUnitsController.text.trim()) ?? 0.0;
     final offPeakUnits = (totalUnits - peakUnits).clamp(0.0, totalUnits);
@@ -88,6 +88,8 @@ class _NepraCalculatorScreenState extends State<NepraCalculatorScreen> {
     setState(() {
       _resultCalculation = calc;
     });
+
+    return calc;
   }
 
   @override
@@ -110,15 +112,13 @@ class _NepraCalculatorScreenState extends State<NepraCalculatorScreen> {
               if (_currentStep < 3) {
                 setState(() => _currentStep += 1);
               } else {
-                _calculate();
-                if (_resultCalculation != null) {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => BillBreakdownScreen(calculation: _resultCalculation!),
-                    ),
-                  );
-                }
+                final calc = _calculate();
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => BillBreakdownScreen(calculation: calc),
+                  ),
+                );
               }
             },
             onStepCancel: () {
