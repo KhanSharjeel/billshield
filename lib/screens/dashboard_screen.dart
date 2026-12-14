@@ -11,6 +11,7 @@ import 'package:billshield/widgets/appliance_tile.dart';
 import 'package:billshield/widgets/bill_charges_section.dart';
 import 'package:billshield/widgets/energy_donut_chart.dart';
 import 'package:billshield/screens/bill_breakdown_screen.dart';
+import 'package:billshield/widgets/bill_due_reminder_widget.dart';
 import 'package:billshield/services/workspace_state.dart';
 
 
@@ -433,6 +434,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     );
                   },
                 ),
+                const SizedBox(height: 16),
+                const BillDueReminderWidget(),
 
                 // Actionable Recommendation Card
                 if (actionableSuggestion != null && calculation.totalUnits > 200) ...[
