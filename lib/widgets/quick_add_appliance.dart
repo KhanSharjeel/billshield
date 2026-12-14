@@ -13,7 +13,9 @@ class QuickAddApplianceSection extends StatelessWidget {
 
   IconData _getIconForAppliance(String name) {
     final lower = name.toLowerCase();
-    if (lower.contains('ac')) return Icons.ac_unit;
+    if (lower.contains('air conditioner') || lower.contains('inverter ac') || lower == 'ac' || lower.contains(' ac ')) {
+      return Icons.ac_unit;
+    }
     if (lower.contains('fan')) return Icons.air;
     if (lower.contains('refrigerator') || lower.contains('fridge')) {
       return Icons.kitchen;

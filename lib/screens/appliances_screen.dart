@@ -41,6 +41,136 @@ class _AppliancesScreenState extends State<AppliancesScreen> {
     await HiveStorageService.saveWorkspace(provider: ws['provider'] ?? 'IESCO', appliances: _l, fpaRate: ws['fpaRate'] ?? 2.50, qtaRate: ws['qtaRate'] ?? 1.75, fixedCharges: ws['fixedCharges'] ?? 0.0, includeMeterRent: ws['includeMeterRent'] ?? true);
   }
 
+  void _showApplianceDialog({ApplianceItem? existing, int? index}) {
+    final nameController = TextEditingController(text: existing?.name ?? '');
+    final wattsController = TextEditingController(
+      text: existing != null ? existing.watts.toStringAsFixed(0) : '',
+    );
+    final qtyController = TextEditingController(
+      text: (existing?.quantity ?? 1).toString(),
+    );
+    final hoursController = TextEditingController(
+      text: existing != null ? existing.dailyHours.toStringAsFixed(1) : '4.0',
+    );
+    bool isPeak = existing?.isPeakHours ?? false;
+    final isEditing = existing != null && index != null;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => Padding(
+          padding: EdgeInsets.only(
+            top: 20,
+            left: 20,
+            right: 20,
+            bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      isEditing ? Icons.edit : Icons.add_circle,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      isEditing ? 'Edit Appliance' : 'Add Custom Appliance',
+                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: nameController,
+                  decoration: const InputDecoration(labelText: 'Appliance Name', hintText: 'e.g. Inverter AC, Water Pump'),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: wattsController,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'Wattage (W)', hintText: '75'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: qtyController,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'Quantity', hintText: '1'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: hoursController,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(labelText: 'Daily Operating Hours (0–24)', hintText: '6.0'),
+                ),
+                const SizedBox(height: 6),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Runs in Peak Hours (6 PM – 10 PM)'),
+                  subtitle: const Text('Applies Peak TOU tariff rate (Rs. 48.00/kWh)', style: TextStyle(fontSize: 11)),
+                  value: isPeak,
+                  onChanged: (val) => setModalState(() => isPeak = val),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      onPressed: () {
+                        final name = nameController.text.trim();
+                        final watts = double.tryParse(wattsController.text) ?? 0;
+                        final qty = int.tryParse(qtyController.text) ?? 1;
+                        final hours = double.tryParse(hoursController.text) ?? 0;
+
+                        if (name.isNotEmpty && watts > 0 && qty > 0 && hours > 0) {
+                          final newItem = ApplianceItem(
+                            id: existing?.id,
+                            name: name,
+                            watts: watts,
+                            quantity: qty,
+                            dailyHours: hours.clamp(0.1, 24.0),
+                            isPeakHours: isPeak,
+                          );
+                          setState(() {
+                            if (isEditing) {
+                              _l[index] = newItem;
+                            } else {
+                              _l.add(newItem);
+                            }
+                          });
+                          _save();
+                          Navigator.pop(ctx);
+                        }
+                      },
+                      child: Text(isEditing ? 'Save Changes' : 'Add Appliance'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final th = Theme.of(context);
@@ -48,7 +178,21 @@ class _AppliancesScreenState extends State<AppliancesScreen> {
     final filtered = _l.where((a) => a.name.toLowerCase().contains(_q.toLowerCase())).toList();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Household Appliances')),
+      appBar: AppBar(
+        title: const Text('Household Appliances'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.add_rounded),
+            tooltip: 'Add Custom Appliance',
+            onPressed: () => _showApplianceDialog(),
+          ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _showApplianceDialog(),
+        icon: const Icon(Icons.add_rounded),
+        label: const Text('Add Appliance'),
+      ),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 820),
@@ -64,23 +208,49 @@ class _AppliancesScreenState extends State<AppliancesScreen> {
                       Column(children: [
                         Text('Load', style: TextStyle(color: th.colorScheme.onSurfaceVariant, fontSize: 12)),
                         const SizedBox(height: 4),
-                        Text('${_l.fold(0.0, (s, a) => s + (a.watts * a.quantity)).toStringAsFixed(0)} W', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                        Text(' W', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
                       ]),
                       Container(width: 1, height: 30, color: th.colorScheme.outlineVariant),
                       Column(children: [
                         Text('Units', style: TextStyle(color: th.colorScheme.onSurfaceVariant, fontSize: 12)),
                         const SizedBox(height: 4),
-                        Text('${calc.totalUnits.toStringAsFixed(1)} kWh', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: th.colorScheme.primary)),
+                        Text(' kWh', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: th.colorScheme.primary)),
                       ]),
                       Container(width: 1, height: 30, color: th.colorScheme.outlineVariant),
                       Column(children: [
                         Text('Items', style: TextStyle(color: th.colorScheme.onSurfaceVariant, fontSize: 12)),
                         const SizedBox(height: 4),
-                        Text('${_l.length}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                        Text('', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
                       ]),
                     ],
                   ),
                 ),
+              ),
+              const SizedBox(height: 12),
+              // Permanent Visible Action Buttons
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: () {
+                        // Scroll to quick-add or show library
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Select a preset bundle or quick-add preset below.')),
+                        );
+                      },
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: const Text('Add Appliance'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _showApplianceDialog(),
+                      icon: const Icon(Icons.edit_outlined, size: 18),
+                      label: const Text('Add Custom'),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 12),
               QuickAddApplianceSection(
@@ -103,16 +273,22 @@ class _AppliancesScreenState extends State<AppliancesScreen> {
               ),
               const SizedBox(height: 6),
               if (filtered.isEmpty)
-                const Card(
+                Card(
                   child: Padding(
-                    padding: EdgeInsets.symmetric(vertical: 40, horizontal: 16),
+                    padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 16),
                     child: Column(
                       children: [
-                        Icon(Icons.devices_other, size: 48, color: Colors.grey),
-                        SizedBox(height: 12),
-                        Text('No appliances found', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                        SizedBox(height: 4),
-                        Text('Tap quick-add presets above to build your load.', textAlign: TextAlign.center),
+                        const Icon(Icons.devices_other, size: 48, color: Colors.grey),
+                        const SizedBox(height: 12),
+                        const Text('No appliances added yet', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                        const SizedBox(height: 4),
+                        const Text('Add appliances to calculate your household electricity consumption.', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: Colors.grey)),
+                        const SizedBox(height: 16),
+                        FilledButton.icon(
+                          onPressed: () => _showApplianceDialog(),
+                          icon: const Icon(Icons.add_rounded),
+                          label: const Text('Add Your First Appliance'),
+                        ),
                       ],
                     ),
                   ),
