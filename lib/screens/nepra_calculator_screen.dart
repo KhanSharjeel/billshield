@@ -28,8 +28,6 @@ class _NepraCalculatorScreenState extends State<NepraCalculatorScreen> {
   bool _includeMeterRent = true;
   bool _includeTvFee = false;
 
-  BillCalculation? _resultCalculation;
-
   @override
   void dispose() {
     _unitsController.dispose();
@@ -84,10 +82,6 @@ class _NepraCalculatorScreenState extends State<NepraCalculatorScreen> {
       isThreePhase: _isThreePhase,
       is6MonthUnprotectedLocked: _is6MonthLocked,
     );
-
-    setState(() {
-      _resultCalculation = calc;
-    });
 
     return calc;
   }

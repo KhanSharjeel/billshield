@@ -57,7 +57,7 @@ class _BillDueReminderWidgetState extends State<BillDueReminderWidget> {
               const Text('Select the day of the month your utility bill is typically due:'),
               const SizedBox(height: 14),
               DropdownButtonFormField<int>(
-                value: tempDay,
+                initialValue: tempDay,
                 decoration: const InputDecoration(
                   labelText: 'Due Day of Month',
                   border: OutlineInputBorder(),
@@ -78,7 +78,6 @@ class _BillDueReminderWidgetState extends State<BillDueReminderWidget> {
                 title: const Text('Enable Monthly Push Reminders'),
                 subtitle: const Text('Notify 3 days prior to due date'),
                 value: tempEnabled,
-                activeColor: Colors.teal,
                 onChanged: (val) => setDialogState(() => tempEnabled = val),
               ),
             ],
@@ -97,12 +96,12 @@ class _BillDueReminderWidgetState extends State<BillDueReminderWidget> {
                   _dueDay = tempDay;
                   _remindersEnabled = tempEnabled;
                 });
+                if (!ctx.mounted) return;
                 Navigator.pop(ctx);
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Bill due reminder settings updated successfully!')),
-                  );
-                }
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Bill due reminder settings updated successfully!')),
+                );
               },
               child: const Text('Save Reminder'),
             ),

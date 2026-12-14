@@ -15,7 +15,6 @@ class SmartAlertsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final alerts = _generateAlerts();
 
     if (alerts.isEmpty) return const SizedBox.shrink();
@@ -96,9 +95,12 @@ class SmartAlertsCard extends StatelessWidget {
 
     // 3. FPA Surcharge Notice
     if (latestCalculation != null && latestCalculation!.fpaCharge > 0) {
+      final fpaRate = latestCalculation!.totalUnits > 0
+          ? latestCalculation!.fpaCharge / latestCalculation!.totalUnits
+          : 2.50;
       list.add({
         'title': 'Active Fuel Price Adjustment (FPA)',
-        'desc': 'An active FPA surcharge of Rs. ${latestCalculation!.fpaRatePerUnit.toStringAsFixed(2)}/kWh adds Rs. ${latestCalculation!.fpaCharge.toStringAsFixed(0)} to your monthly bill.',
+        'desc': 'An active FPA surcharge of Rs. ${fpaRate.toStringAsFixed(2)}/kWh adds Rs. ${latestCalculation!.fpaCharge.toStringAsFixed(0)} to your monthly bill.',
         'icon': Icons.local_fire_department_rounded,
         'color': Colors.purple.shade700,
         'bg': Colors.purple.shade50,
