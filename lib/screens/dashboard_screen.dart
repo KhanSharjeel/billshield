@@ -3,8 +3,6 @@ import 'package:billshield/models/appliance_item.dart';
 import 'package:billshield/models/electricity_provider.dart';
 import 'package:billshield/services/nepra_tariff_service.dart';
 import 'package:billshield/services/appliance_calculator.dart';
-import 'package:billshield/database/app_database.dart';
-import 'package:billshield/services/hive_storage_service.dart';
 import 'package:billshield/widgets/provider_selection_sheet.dart';
 import 'package:billshield/widgets/protected_status_card.dart';
 import 'package:billshield/widgets/bill_summary_card.dart';
@@ -13,8 +11,8 @@ import 'package:billshield/widgets/appliance_tile.dart';
 import 'package:billshield/widgets/bill_charges_section.dart';
 import 'package:billshield/widgets/energy_donut_chart.dart';
 import 'package:billshield/screens/bill_breakdown_screen.dart';
-import 'package:billshield/screens/history_screen.dart';
-import 'package:billshield/screens/settings_screen.dart';
+import 'package:billshield/services/workspace_state.dart';
+
 
 class DashboardScreen extends StatefulWidget {
   final bool isDarkMode;
@@ -42,109 +40,75 @@ class _DashboardScreenState extends State<DashboardScreen> {
   bool _isThreePhase = false;
   bool _is6MonthLocked = false;
 
-  List<ApplianceItem> _appliances = [
-    const ApplianceItem(
-      name: 'Ceiling Fan',
-      watts: 75,
-      quantity: 3,
-      dailyHours: 10,
-    ),
-    const ApplianceItem(
-      name: 'LED Bulbs',
-      watts: 12,
-      quantity: 6,
-      dailyHours: 6,
-    ),
-    const ApplianceItem(
-      name: 'Refrigerator',
-      watts: 160,
-      quantity: 1,
-      dailyHours: 14,
-    ),
-  ];
-
   @override
   void initState() {
     super.initState();
+    WorkspaceState.instance.load();
+    WorkspaceState.instance.addListener(_onWorkspaceChanged);
     _loadPersistedData();
+  }
+
+  @override
+  void dispose() {
+    WorkspaceState.instance.removeListener(_onWorkspaceChanged);
+    super.dispose();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    WorkspaceState.instance.load();
+    _loadPersistedData();
+  }
+
+  void _onWorkspaceChanged() {
+    if (mounted) {
+      setState(() {
+        _selectedProvider = WorkspaceState.instance.provider;
+        _fpaRate = WorkspaceState.instance.fpaRate;
+        _qtaRate = WorkspaceState.instance.qtaRate;
+        _fixedCharges = WorkspaceState.instance.fixedCharges;
+        _includeMeterRent = WorkspaceState.instance.includeMeterRent;
+        _includeTvFee = WorkspaceState.instance.includeTvFee;
+        _isThreePhase = WorkspaceState.instance.isThreePhase;
+        _is6MonthLocked = WorkspaceState.instance.is6MonthLocked;
+      });
+    }
+  }
+
+  List<ApplianceItem> get _appliances => WorkspaceState.instance.appliances;
+  set _appliances(List<ApplianceItem> val) {
+    WorkspaceState.instance.updateAppliances(val);
   }
 
   Future<void> _loadPersistedData() async {
     try {
-      final hiveWorkspace = HiveStorageService.loadWorkspace();
-      final savedProvider = hiveWorkspace?['provider'] ??
-          await AppDatabase.instance.getSetting('provider');
-      final savedFpa = hiveWorkspace?['fpaRate']?.toString() ??
-          await AppDatabase.instance.getSetting('fpaRate');
-      final savedQta = hiveWorkspace?['qtaRate']?.toString() ??
-          await AppDatabase.instance.getSetting('qtaRate');
-      final savedFixed = hiveWorkspace?['fixedCharges']?.toString() ??
-          await AppDatabase.instance.getSetting('fixedCharges');
-      final savedMeterRent = hiveWorkspace?['includeMeterRent']?.toString() ??
-          await AppDatabase.instance.getSetting('includeMeterRent');
-      final savedTvFee = hiveWorkspace?['includeTvFee']?.toString() ??
-          await AppDatabase.instance.getSetting('includeTvFee');
-      final savedThreePhase = hiveWorkspace?['isThreePhase']?.toString() ??
-          await AppDatabase.instance.getSetting('isThreePhase');
-      final saved6MonthLocked = hiveWorkspace?['is6MonthUnprotectedLocked']?.toString() ??
-          await AppDatabase.instance.getSetting('is6MonthUnprotectedLocked');
-
-      List<ApplianceItem> dbAppliances = [];
-      if (hiveWorkspace != null && hiveWorkspace['appliances'] != null) {
-        final raw = hiveWorkspace['appliances'];
-        if (raw is List) {
-          dbAppliances = raw.map((item) {
-            if (item is ApplianceItem) return item;
-            if (item is Map) return ApplianceItem.fromMap(item);
-            return const ApplianceItem(name: 'Appliance', watts: 100, quantity: 1, dailyHours: 1);
-          }).toList();
-        }
-      }
-      if (dbAppliances.isEmpty) {
-        dbAppliances = await AppDatabase.instance.getActiveAppliances();
-      }
-
+      await WorkspaceState.instance.load();
       if (mounted) {
         setState(() {
-          if (savedProvider != null &&
-              NepraTariffService.providers.contains(savedProvider)) {
-            _selectedProvider = savedProvider;
-          }
-          if (savedFpa != null) _fpaRate = double.tryParse(savedFpa) ?? 2.50;
-          if (savedQta != null) _qtaRate = double.tryParse(savedQta) ?? 1.75;
-          if (savedFixed != null) _fixedCharges = double.tryParse(savedFixed) ?? 0.0;
-          if (savedMeterRent != null) _includeMeterRent = savedMeterRent == 'true';
-          if (savedTvFee != null) _includeTvFee = savedTvFee == 'true';
-          if (savedThreePhase != null) _isThreePhase = savedThreePhase == 'true';
-          if (saved6MonthLocked != null) _is6MonthLocked = saved6MonthLocked == 'true';
-          if (dbAppliances.isNotEmpty) _appliances = List<ApplianceItem>.from(dbAppliances);
+          _selectedProvider = WorkspaceState.instance.provider;
+          _fpaRate = WorkspaceState.instance.fpaRate;
+          _qtaRate = WorkspaceState.instance.qtaRate;
+          _fixedCharges = WorkspaceState.instance.fixedCharges;
+          _includeMeterRent = WorkspaceState.instance.includeMeterRent;
+          _includeTvFee = WorkspaceState.instance.includeTvFee;
+          _isThreePhase = WorkspaceState.instance.isThreePhase;
+          _is6MonthLocked = WorkspaceState.instance.is6MonthLocked;
         });
       }
     } catch (_) {}
   }
 
   Future<void> _persistState() async {
-    await AppDatabase.instance.setSetting('provider', _selectedProvider);
-    await AppDatabase.instance.setSetting('fpaRate', _fpaRate.toString());
-    await AppDatabase.instance.setSetting('qtaRate', _qtaRate.toString());
-    await AppDatabase.instance.setSetting('fixedCharges', _fixedCharges.toString());
-    await AppDatabase.instance.setSetting('includeMeterRent', _includeMeterRent.toString());
-    await AppDatabase.instance.setSetting('includeTvFee', _includeTvFee.toString());
-    await AppDatabase.instance.setSetting('isThreePhase', _isThreePhase.toString());
-    await AppDatabase.instance.setSetting('is6MonthUnprotectedLocked', _is6MonthLocked.toString());
-    await AppDatabase.instance.saveActiveAppliances(_appliances);
-
-    await HiveStorageService.saveWorkspace(
-      provider: _selectedProvider,
-      appliances: _appliances,
-      fpaRate: _fpaRate,
-      qtaRate: _qtaRate,
-      fixedCharges: _fixedCharges,
-      includeMeterRent: _includeMeterRent,
-      includeTvFee: _includeTvFee,
-      isThreePhase: _isThreePhase,
-      is6MonthUnprotectedLocked: _is6MonthLocked,
-    );
+    WorkspaceState.instance.provider = _selectedProvider;
+    WorkspaceState.instance.fpaRate = _fpaRate;
+    WorkspaceState.instance.qtaRate = _qtaRate;
+    WorkspaceState.instance.fixedCharges = _fixedCharges;
+    WorkspaceState.instance.includeMeterRent = _includeMeterRent;
+    WorkspaceState.instance.includeTvFee = _includeTvFee;
+    WorkspaceState.instance.isThreePhase = _isThreePhase;
+    WorkspaceState.instance.is6MonthUnprotectedLocked = _is6MonthLocked;
+    await WorkspaceState.instance.save();
   }
 
   void _removeApplianceWithUndo(int index) {

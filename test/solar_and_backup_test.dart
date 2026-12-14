@@ -7,7 +7,7 @@ import 'package:billshield/services/nepra_tariff_service.dart';
 import 'package:billshield/services/solar_calculator.dart';
 import 'package:billshield/services/backup_calculator.dart';
 import 'package:billshield/services/pdf_report_service.dart';
-import 'package:billshield/services/mysql_sync_service.dart';
+import 'package:billshield/services/supabase_sync_service.dart';
 
 void main() {
   group('SolarCalculator & SolarSystem', () {
@@ -121,18 +121,12 @@ void main() {
     });
   });
 
-  group('MysqlSyncService', () {
-    test('provides platform safe base URL resolution without throwing', () {
-      final baseUrl = MysqlSyncService.baseUrl;
-      expect(baseUrl, isNotEmpty);
-      expect(baseUrl, startsWith('http://'));
-    });
-
-    test('handles offline server gracefully without throwing exceptions', () async {
-      final isConnected = await MysqlSyncService.checkConnection();
+  group('SupabaseSyncService', () {
+    test('handles offline cloud gracefully without throwing exceptions', () async {
+      final isConnected = await SupabaseSyncService.checkConnection();
       expect(isConnected, isFalse);
 
-      final bills = await MysqlSyncService.fetchBills();
+      final bills = await SupabaseSyncService.fetchBills();
       expect(bills, isEmpty);
     });
   });

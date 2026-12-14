@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:billshield/models/appliance_item.dart';
-import 'package:billshield/database/app_database.dart';
-import 'package:billshield/services/hive_storage_service.dart';
 import 'package:billshield/services/nepra_tariff_service.dart';
 import 'package:billshield/widgets/appliance_tile.dart';
 import 'package:billshield/widgets/quick_add_appliance.dart';
+import 'package:billshield/screens/bill_breakdown_screen.dart';
+import 'package:billshield/services/workspace_state.dart';
+import 'package:billshield/services/appliance_calculator.dart';
+
+
+
 
 class AppliancesScreen extends StatefulWidget {
   const AppliancesScreen({super.key});
@@ -14,31 +18,33 @@ class AppliancesScreen extends StatefulWidget {
 }
 
 class _AppliancesScreenState extends State<AppliancesScreen> {
-  List<ApplianceItem> _l = [];
   String _q = '';
 
   @override
   void initState() {
     super.initState();
-    _load();
+    WorkspaceState.instance.load();
+    WorkspaceState.instance.addListener(_onStateChanged);
   }
 
-  Future<void> _load() async {
-    try {
-      final ws = HiveStorageService.loadWorkspace();
-      List<ApplianceItem> items = [];
-      if (ws != null && ws['appliances'] is List) {
-        items = (ws['appliances'] as List).map((x) => x is ApplianceItem ? x : ApplianceItem.fromMap(x)).toList();
-      }
-      if (items.isEmpty) items = await AppDatabase.instance.getActiveAppliances();
-      if (mounted) setState(() => _l = items);
-    } catch (_) {}
+  @override
+  void dispose() {
+    WorkspaceState.instance.removeListener(_onStateChanged);
+    super.dispose();
+  }
+
+  void _onStateChanged() {
+    if (mounted) setState(() {});
+  }
+
+  List<ApplianceItem> get _l => WorkspaceState.instance.appliances;
+
+  void _update(List<ApplianceItem> list) {
+    WorkspaceState.instance.updateAppliances(list);
   }
 
   Future<void> _save() async {
-    await AppDatabase.instance.saveActiveAppliances(_l);
-    final ws = HiveStorageService.loadWorkspace() ?? {};
-    await HiveStorageService.saveWorkspace(provider: ws['provider'] ?? 'IESCO', appliances: _l, fpaRate: ws['fpaRate'] ?? 2.50, qtaRate: ws['qtaRate'] ?? 1.75, fixedCharges: ws['fixedCharges'] ?? 0.0, includeMeterRent: ws['includeMeterRent'] ?? true);
+    await WorkspaceState.instance.save();
   }
 
   void _showApplianceDialog({ApplianceItem? existing, int? index}) {
@@ -139,25 +145,25 @@ class _AppliancesScreenState extends State<AppliancesScreen> {
                         final qty = int.tryParse(qtyController.text) ?? 1;
                         final hours = double.tryParse(hoursController.text) ?? 0;
 
-                        if (name.isNotEmpty && watts > 0 && qty > 0 && hours > 0) {
-                          final newItem = ApplianceItem(
-                            id: existing?.id,
-                            name: name,
-                            watts: watts,
-                            quantity: qty,
-                            dailyHours: hours.clamp(0.1, 24.0),
-                            isPeakHours: isPeak,
-                          );
-                          setState(() {
+                          if (name.isNotEmpty && watts > 0 && qty > 0 && hours > 0) {
+                            final newItem = ApplianceItem(
+                              id: existing?.id,
+                              name: name,
+                              watts: watts,
+                              quantity: qty,
+                              dailyHours: hours.clamp(0.1, 24.0),
+                              isPeakHours: isPeak,
+                            );
+                            final updated = List<ApplianceItem>.from(_l);
                             if (isEditing) {
-                              _l[index] = newItem;
+                              updated[index] = newItem;
                             } else {
-                              _l.add(newItem);
+                              updated.add(newItem);
                             }
-                          });
-                          _save();
-                          Navigator.pop(ctx);
-                        }
+                            _update(updated);
+                            _save();
+                            Navigator.pop(ctx);
+                          }
                       },
                       child: Text(isEditing ? 'Save Changes' : 'Add Appliance'),
                     ),
@@ -193,6 +199,54 @@ class _AppliancesScreenState extends State<AppliancesScreen> {
         icon: const Icon(Icons.add_rounded),
         label: const Text('Add Appliance'),
       ),
+      bottomNavigationBar: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: th.colorScheme.surface,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.08),
+              blurRadius: 10,
+              offset: const Offset(0, -4),
+            ),
+          ],
+        ),
+        child: SafeArea(
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Total Monthly Est.', style: TextStyle(fontSize: 11, color: Colors.grey)),
+                    Text(
+                      'Rs. ${calc.totalBill.toStringAsFixed(0)}',
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: th.colorScheme.primary),
+                    ),
+                  ],
+                ),
+              ),
+              FilledButton.icon(
+                onPressed: _l.isEmpty
+                    ? null
+                    : () async {
+                        await _save();
+                        if (!context.mounted) return;
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => BillBreakdownScreen(calculation: calc),
+                          ),
+                        );
+                      },
+                icon: const Icon(Icons.calculate_rounded),
+                label: const Text('Calculate Electricity Bill'),
+              ),
+            ],
+          ),
+        ),
+      ),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 820),
@@ -208,19 +262,19 @@ class _AppliancesScreenState extends State<AppliancesScreen> {
                       Column(children: [
                         Text('Load', style: TextStyle(color: th.colorScheme.onSurfaceVariant, fontSize: 12)),
                         const SizedBox(height: 4),
-                        Text(' W', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                        Text('${_l.fold(0.0, (s, i) => s + (i.watts * i.quantity)).toStringAsFixed(0)} W', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
                       ]),
                       Container(width: 1, height: 30, color: th.colorScheme.outlineVariant),
                       Column(children: [
                         Text('Units', style: TextStyle(color: th.colorScheme.onSurfaceVariant, fontSize: 12)),
                         const SizedBox(height: 4),
-                        Text(' kWh', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: th.colorScheme.primary)),
+                        Text('${ApplianceCalculator.calculateTotalMonthlyUnits(_l).toStringAsFixed(1)} kWh', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: th.colorScheme.primary)),
                       ]),
                       Container(width: 1, height: 30, color: th.colorScheme.outlineVariant),
                       Column(children: [
                         Text('Items', style: TextStyle(color: th.colorScheme.onSurfaceVariant, fontSize: 12)),
                         const SizedBox(height: 4),
-                        Text('', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                        Text('${_l.fold(0, (s, i) => s + i.quantity)} total', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
                       ]),
                     ],
                   ),
@@ -232,12 +286,7 @@ class _AppliancesScreenState extends State<AppliancesScreen> {
                 children: [
                   Expanded(
                     child: FilledButton.icon(
-                      onPressed: () {
-                        // Scroll to quick-add or show library
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Select a preset bundle or quick-add preset below.')),
-                        );
-                      },
+                      onPressed: () => _showApplianceDialog(),
                       icon: const Icon(Icons.add_rounded, size: 18),
                       label: const Text('Add Appliance'),
                     ),
@@ -254,8 +303,8 @@ class _AppliancesScreenState extends State<AppliancesScreen> {
               ),
               const SizedBox(height: 12),
               QuickAddApplianceSection(
-                onAddPreset: (p) { setState(() => _l.add(p)); _save(); },
-                onApplyHouseholdBundle: (b) { setState(() => _l = List<ApplianceItem>.from(b)); _save(); },
+                onAddPreset: (p) { _update(List.from(_l)..add(p)); _save(); },
+                onApplyHouseholdBundle: (b) { _update(b); _save(); },
               ),
               const SizedBox(height: 16),
               TextField(
@@ -266,9 +315,9 @@ class _AppliancesScreenState extends State<AppliancesScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('Configured ()', style: th.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold)),
+                  Text('Configured (${_l.length} types, ${_l.fold(0, (s, i) => s + i.quantity)} total items)', style: th.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold)),
                   if (_l.isNotEmpty)
-                    TextButton(onPressed: () { setState(() => _l.clear()); _save(); }, child: const Text('Clear All')),
+                    TextButton(onPressed: () { _update([]); _save(); }, child: const Text('Clear All')),
                 ],
               ),
               const SizedBox(height: 6),
@@ -300,16 +349,24 @@ class _AppliancesScreenState extends State<AppliancesScreen> {
                   return ApplianceTile(
                     item: item,
                     estimatedMonthlyCost: cost,
-                    onDelete: () { setState(() => _l.remove(item)); _save(); },
+                    onDelete: () { _update(List.from(_l)..remove(item)); _save(); },
                     onQuantityChanged: (q) {
-                      final i = _l.indexOf(item);
-                      setState(() => _l[i] = item.copyWith(quantity: q));
-                      _save();
+                      final updated = List<ApplianceItem>.from(_l);
+                      final i = updated.indexOf(item);
+                      if (i != -1) {
+                        updated[i] = item.copyWith(quantity: q);
+                        _update(updated);
+                        _save();
+                      }
                     },
                     onPeakChanged: (p) {
-                      final i = _l.indexOf(item);
-                      setState(() => _l[i] = item.copyWith(isPeakHours: p));
-                      _save();
+                      final updated = List<ApplianceItem>.from(_l);
+                      final i = updated.indexOf(item);
+                      if (i != -1) {
+                        updated[i] = item.copyWith(isPeakHours: p);
+                        _update(updated);
+                        _save();
+                      }
                     },
                   );
                 }),

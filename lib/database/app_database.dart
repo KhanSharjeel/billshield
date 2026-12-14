@@ -140,7 +140,7 @@ class AppDatabase {
     final maps = await db.query('bills', orderBy: 'timestamp DESC');
     return maps.map((map) {
       return BillCalculation(
-        id: map['id'] as int?,
+        id: map['id']?.toString(),
         provider: map['provider'] as String,
         totalUnits: (map['total_units'] as num).toDouble(),
         peakUnits: (map['peak_units'] as num).toDouble(),
@@ -166,11 +166,13 @@ class AppDatabase {
     }).toList();
   }
 
-  Future<int> deleteBill(int id) async {
+  Future<int> deleteBill(dynamic id) async {
     if (kIsWeb) return 1;
     final db = await instance.database;
     if (db == null) return 1;
-    return await db.delete('bills', where: 'id = ?', whereArgs: [id]);
+    final intId = id is int ? id : int.tryParse(id.toString()) ?? 0;
+    if (intId == 0) return 0;
+    return await db.delete('bills', where: 'id = ?', whereArgs: [intId]);
   }
 
   Future<void> clearAllBills() async {

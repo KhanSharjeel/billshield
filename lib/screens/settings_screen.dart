@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:billshield/models/electricity_provider.dart';
 import 'package:billshield/database/app_database.dart';
-import 'package:billshield/services/mysql_sync_service.dart';
+import 'package:billshield/services/supabase_sync_service.dart';
+import 'package:billshield/services/supabase_service.dart';
+import 'package:billshield/screens/auth_screen.dart';
 import 'package:billshield/widgets/bill_shield_logo.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -22,14 +24,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String _defaultProvider = 'IESCO';
   bool _isThreePhase = false;
   bool _is6MonthLocked = false;
-  bool _isCheckingMysql = false;
-  bool? _mysqlConnected;
+  bool _isCheckingSupabase = false;
+  bool? _supabaseConnected;
 
   @override
   void initState() {
     super.initState();
     _loadSettings();
-    _checkMysqlStatus();
+    _checkSupabaseStatus();
   }
 
   Future<void> _loadSettings() async {
@@ -45,13 +47,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  Future<void> _checkMysqlStatus() async {
-    setState(() => _isCheckingMysql = true);
-    final connected = await MysqlSyncService.checkConnection();
+  Future<void> _checkSupabaseStatus() async {
+    setState(() => _isCheckingSupabase = true);
+    final connected = await SupabaseSyncService.checkConnection();
     if (mounted) {
       setState(() {
-        _mysqlConnected = connected;
-        _isCheckingMysql = false;
+        _supabaseConnected = connected;
+        _isCheckingSupabase = false;
       });
     }
   }
@@ -66,7 +68,56 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              // General Section
+              
+              // Account & Cloud Sync Section
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Supabase Cloud Account',
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        SupabaseService.client?.auth.currentUser != null
+                            ? 'Signed in as: ${SupabaseService.client?.auth.currentUser?.email}'
+                            : 'Operating in Guest Mode. Optional cloud sync is available.',
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                      const SizedBox(height: 12),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: FilledButton.icon(
+                          icon: Icon(SupabaseService.client?.auth.currentUser != null ? Icons.logout : Icons.login),
+                          label: Text(SupabaseService.client?.auth.currentUser != null ? 'Sign Out' : 'Sign In / Register'),
+                          onPressed: () async {
+                            if (SupabaseService.client?.auth.currentUser != null) {
+                              await SupabaseSyncService.signOut();
+                              if (!context.mounted) return;
+                              setState(() {});
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('Signed out from Supabase.')),
+                              );
+                            } else {
+                              await Navigator.push(
+                                context,
+                                MaterialPageRoute(builder: (_) => const AuthScreen()),
+                              );
+                              if (!context.mounted) return;
+                              setState(() {});
+                            }
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+// General Section
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(16),
@@ -153,7 +204,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             'Database & Synchronization',
                             style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                           ),
-                          if (_isCheckingMysql)
+                          if (_isCheckingSupabase)
                             const SizedBox(
                               width: 16,
                               height: 16,
@@ -162,27 +213,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           else
                             Chip(
                               avatar: Icon(
-                                _mysqlConnected == true
+                                _supabaseConnected == true
                                     ? Icons.cloud_done
                                     : Icons.cloud_off,
                                 size: 14,
-                                color: _mysqlConnected == true
+                                color: _supabaseConnected == true
                                     ? Colors.green.shade900
                                     : Colors.red.shade900,
                               ),
                               label: Text(
-                                _mysqlConnected == true
-                                    ? 'MySQL Connected'
-                                    : 'MySQL Offline',
+                                _supabaseConnected == true
+                                    ? 'Supabase Connected'
+                                    : 'Supabase Offline',
                                 style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.bold,
-                                  color: _mysqlConnected == true
+                                  color: _supabaseConnected == true
                                       ? Colors.green.shade900
                                       : Colors.red.shade900,
                                 ),
                               ),
-                              backgroundColor: _mysqlConnected == true
+                              backgroundColor: _supabaseConnected == true
                                   ? Colors.green.shade100
                                   : Colors.red.shade100,
                               visualDensity: VisualDensity.compact,
@@ -191,7 +242,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'Local Storage: SQLite billshield.db + Hive Cache\nFlask Endpoint: ${MysqlSyncService.baseUrl}',
+                        'Local Storage: SQLite billshield.db + Hive Cache\nCloud Database: https://qcczosktrxxvikwqcveg.supabase.co',
                         style: const TextStyle(fontSize: 12, fontFamily: 'monospace'),
                       ),
                       const SizedBox(height: 12),
@@ -199,20 +250,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         alignment: Alignment.centerRight,
                         child: OutlinedButton.icon(
                           icon: const Icon(Icons.sync, size: 16),
-                          label: const Text('Test Connection & Sync'),
+                          label: const Text('Test Supabase Connection'),
                           onPressed: () async {
                             final messenger = ScaffoldMessenger.of(context);
-                            await _checkMysqlStatus();
+                            await _checkSupabaseStatus();
                             if (!mounted) return;
-                            final isConn = _mysqlConnected == true;
-                            final url = MysqlSyncService.baseUrl;
+                            final isConn = _supabaseConnected == true;
+                            final url = 'https://qcczosktrxxvikwqcveg.supabase.co';
                             messenger.clearSnackBars();
                             messenger.showSnackBar(
                               SnackBar(
                                 content: Text(
                                   isConn
-                                      ? 'Successfully connected to MySQL 8.0 backend!'
-                                      : 'MySQL backend is offline at $url. Operating in offline-first mode.',
+                                      ? 'Successfully connected to Supabase PostgreSQL cloud database!'
+                                      : 'Supabase cloud is offline at $url. Operating in offline-first mode.',
                                 ),
                               ),
                             );

@@ -18,7 +18,7 @@ Future<void> main() async {
   const supabaseKey = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY', defaultValue: '');
   if (supabaseUrl.isNotEmpty && supabaseKey.isNotEmpty) {
     try {
-      await SupabaseService.initialize(url: supabaseUrl, anonKey: supabaseKey);
+      await SupabaseService.initialize(url: supabaseUrl, publishableKey: supabaseKey);
     } catch (_) {}
   }
   runApp(const BillShieldApp());

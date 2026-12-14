@@ -1,5 +1,5 @@
 class BillCalculation {
-  final int? id;
+  final String? id;
   final String provider;
   final double totalUnits;
   final double peakUnits;
@@ -72,7 +72,7 @@ class BillCalculation {
 
   factory BillCalculation.fromMap(Map<dynamic, dynamic> map) {
     return BillCalculation(
-      id: map['id'] as int?,
+      id: map['id']?.toString(),
       provider: map['provider'] as String? ?? 'IESCO',
       totalUnits: (map['totalUnits'] as num?)?.toDouble() ?? 0.0,
       peakUnits: (map['peakUnits'] as num?)?.toDouble() ?? 0.0,

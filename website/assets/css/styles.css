@@ -1,0 +1,68 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap');
+
+:root {
+  --navy: #10233F;
+  --energy: #159B70;
+  --blue-accent: #2563EB;
+  --mint: #E4F3ED;
+  --cloud: #F8FAFC;
+  --dark-text: #0F172A;
+  --muted-text: #64748B;
+  --border-color: #E2E8F0;
+}
+
+body {
+  font-family: 'Inter', sans-serif;
+  background-color: var(--cloud);
+  color: var(--dark-text);
+  overflow-x: hidden;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: 'Manrope', sans-serif;
+}
+
+/* Explicit Design System Utility Classes */
+.bg-navy { background-color: var(--navy) !important; }
+.text-navy { color: var(--navy) !important; }
+.bg-energy { background-color: var(--energy) !important; }
+.text-energy { color: var(--energy) !important; }
+.border-energy { border-color: var(--energy) !important; }
+.bg-mint { background-color: var(--mint) !important; }
+.text-mint { color: var(--mint) !important; }
+.bg-cloud { background-color: var(--cloud) !important; }
+.text-darkText { color: var(--dark-text) !important; }
+.text-mutedText { color: var(--muted-text) !important; }
+
+.glass-card {
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(228, 243, 237, 0.9);
+  box-shadow: 0 10px 30px -10px rgba(16, 35, 63, 0.05);
+}
+
+.navy-glass {
+  background: rgba(16, 35, 63, 0.95);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(21, 155, 112, 0.3);
+}
+
+.hero-gradient {
+  background: radial-gradient(circle at top right, rgba(21, 155, 112, 0.12), transparent 50%),
+              radial-gradient(circle at bottom left, rgba(37, 99, 235, 0.08), transparent 50%),
+              #F8FAFC;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #F1F5F9;
+}
+::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--energy);
+}
