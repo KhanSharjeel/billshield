@@ -30,6 +30,8 @@ flutter_launcher_icons:
   image_path: "images/billshield_logo.png"
   android: true
   ios: true
+  adaptive_icon_background: "#159B70"
+  adaptive_icon_foreground: "images/billshield_logo.png"
   web:
     generate: true
     image_path: "images/billshield_logo.png"
