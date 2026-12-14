@@ -19,6 +19,7 @@ class BillCalculation {
   final double gstAndDuties;
   final double totalBill;
   final DateTime timestamp;
+  final String? note;
 
   const BillCalculation({
     this.id,
@@ -41,9 +42,58 @@ class BillCalculation {
     required this.gstAndDuties,
     required this.totalBill,
     required this.timestamp,
+    this.note,
   });
 
   bool get isWarning => isProtected && totalUnits > 150.0 && totalUnits <= 200.0;
+
+  BillCalculation copyWith({
+    String? id,
+    String? provider,
+    double? totalUnits,
+    double? peakUnits,
+    double? offPeakUnits,
+    bool? isProtected,
+    bool? is6MonthUnprotectedLocked,
+    bool? isThreePhase,
+    double? excessUnitsOverProtected,
+    double? estimatedSavingsIfProtected,
+    double? baseEnergyCharge,
+    double? fpaCharge,
+    double? qtaCharge,
+    double? fixedCharges,
+    double? meterRent,
+    double? tvFee,
+    double? electricityDuty,
+    double? gstAndDuties,
+    double? totalBill,
+    DateTime? timestamp,
+    String? note,
+  }) {
+    return BillCalculation(
+      id: id ?? this.id,
+      provider: provider ?? this.provider,
+      totalUnits: totalUnits ?? this.totalUnits,
+      peakUnits: peakUnits ?? this.peakUnits,
+      offPeakUnits: offPeakUnits ?? this.offPeakUnits,
+      isProtected: isProtected ?? this.isProtected,
+      is6MonthUnprotectedLocked: is6MonthUnprotectedLocked ?? this.is6MonthUnprotectedLocked,
+      isThreePhase: isThreePhase ?? this.isThreePhase,
+      excessUnitsOverProtected: excessUnitsOverProtected ?? this.excessUnitsOverProtected,
+      estimatedSavingsIfProtected: estimatedSavingsIfProtected ?? this.estimatedSavingsIfProtected,
+      baseEnergyCharge: baseEnergyCharge ?? this.baseEnergyCharge,
+      fpaCharge: fpaCharge ?? this.fpaCharge,
+      qtaCharge: qtaCharge ?? this.qtaCharge,
+      fixedCharges: fixedCharges ?? this.fixedCharges,
+      meterRent: meterRent ?? this.meterRent,
+      tvFee: tvFee ?? this.tvFee,
+      electricityDuty: electricityDuty ?? this.electricityDuty,
+      gstAndDuties: gstAndDuties ?? this.gstAndDuties,
+      totalBill: totalBill ?? this.totalBill,
+      timestamp: timestamp ?? this.timestamp,
+      note: note ?? this.note,
+    );
+  }
 
   Map<String, dynamic> toMap() {
     return {
@@ -52,9 +102,9 @@ class BillCalculation {
       'totalUnits': totalUnits,
       'peakUnits': peakUnits,
       'offPeakUnits': offPeakUnits,
-      'isProtected': isProtected,
-      'is6MonthUnprotectedLocked': is6MonthUnprotectedLocked,
-      'isThreePhase': isThreePhase,
+      'isProtected': isProtected ? 1 : 0,
+      'is6MonthUnprotectedLocked': is6MonthUnprotectedLocked ? 1 : 0,
+      'isThreePhase': isThreePhase ? 1 : 0,
       'excessUnitsOverProtected': excessUnitsOverProtected,
       'estimatedSavingsIfProtected': estimatedSavingsIfProtected,
       'baseEnergyCharge': baseEnergyCharge,
@@ -67,6 +117,7 @@ class BillCalculation {
       'gstAndDuties': gstAndDuties,
       'totalBill': totalBill,
       'timestamp': timestamp.toIso8601String(),
+      if (note != null) 'note': note,
     };
   }
 
@@ -77,10 +128,10 @@ class BillCalculation {
       totalUnits: (map['totalUnits'] as num?)?.toDouble() ?? 0.0,
       peakUnits: (map['peakUnits'] as num?)?.toDouble() ?? 0.0,
       offPeakUnits: (map['offPeakUnits'] as num?)?.toDouble() ?? 0.0,
-      isProtected: map['isProtected'] as bool? ?? true,
+      isProtected: map['isProtected'] == 1 || map['isProtected'] == true,
       is6MonthUnprotectedLocked:
-          map['is6MonthUnprotectedLocked'] as bool? ?? false,
-      isThreePhase: map['isThreePhase'] as bool? ?? false,
+          map['is6MonthUnprotectedLocked'] == 1 || map['is6MonthUnprotectedLocked'] == true,
+      isThreePhase: map['isThreePhase'] == 1 || map['isThreePhase'] == true,
       excessUnitsOverProtected:
           (map['excessUnitsOverProtected'] as num?)?.toDouble() ?? 0.0,
       estimatedSavingsIfProtected:
@@ -96,6 +147,7 @@ class BillCalculation {
       totalBill: (map['totalBill'] as num?)?.toDouble() ?? 0.0,
       timestamp: DateTime.tryParse(map['timestamp'] as String? ?? '') ??
           DateTime.now(),
+      note: map['note'] as String?,
     );
   }
 }

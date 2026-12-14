@@ -7,10 +7,46 @@ import 'package:billshield/services/supabase_sync_service.dart';
 import 'package:billshield/services/pdf_report_service.dart';
 import 'package:billshield/screens/comparison_screen.dart';
 
-class BillBreakdownScreen extends StatelessWidget {
+class BillBreakdownScreen extends StatefulWidget {
   final BillCalculation calculation;
 
   const BillBreakdownScreen({super.key, required this.calculation});
+
+  @override
+  State<BillBreakdownScreen> createState() => _BillBreakdownScreenState();
+}
+
+class _BillBreakdownScreenState extends State<BillBreakdownScreen> {
+  late TextEditingController _noteController;
+  late BillCalculation _currentCalculation;
+
+  @override
+  void initState() {
+    super.initState();
+    _currentCalculation = widget.calculation;
+    _noteController = TextEditingController(text: _currentCalculation.note ?? '');
+  }
+
+  @override
+  void dispose() {
+    _noteController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _saveNote() async {
+    HapticFeedback.mediumImpact();
+    final updated = _currentCalculation.copyWith(note: _noteController.text.trim());
+    setState(() => _currentCalculation = updated);
+
+    await AppDatabase.instance.insertBill(updated);
+    await HiveStorageService.saveBill(updated);
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Bill note saved successfully!')),
+      );
+    }
+  }
 
   Widget _row(String label, double amount, {bool isBold = false}) {
     final style = TextStyle(
@@ -51,46 +87,47 @@ class BillBreakdownScreen extends StatelessWidget {
   }
 
   String _buildSummaryText() {
-    final status = calculation.is6MonthUnprotectedLocked
+    final status = _currentCalculation.is6MonthUnprotectedLocked
         ? 'Unprotected (6-Month Rule Lock)'
-        : (calculation.isProtected ? 'Protected (<=200 kWh)' : 'Unprotected (>200 kWh)');
+        : (_currentCalculation.isProtected ? 'Protected (<=200 kWh)' : 'Unprotected (>200 kWh)');
     final buffer = StringBuffer()
-      ..writeln('BillShield — ${calculation.provider} Estimate')
+      ..writeln('BillShield — ${_currentCalculation.provider} Estimate')
       ..writeln('Status: $status')
-      ..writeln('Meter: ${calculation.isThreePhase ? "Three-Phase" : "Single-Phase"}')
+      ..writeln('Meter: ${_currentCalculation.isThreePhase ? "Three-Phase" : "Single-Phase"}')
       ..writeln(
-        'Units: ${calculation.totalUnits.toStringAsFixed(1)} kWh '
-        '(Off-Peak: ${calculation.offPeakUnits.toStringAsFixed(1)}, '
-        'Peak: ${calculation.peakUnits.toStringAsFixed(1)})',
+        'Units: ${_currentCalculation.totalUnits.toStringAsFixed(1)} kWh '
+        '(Off-Peak: ${_currentCalculation.offPeakUnits.toStringAsFixed(1)}, '
+        'Peak: ${_currentCalculation.peakUnits.toStringAsFixed(1)})',
       )
-      ..writeln('Base Energy: Rs. ${calculation.baseEnergyCharge.toStringAsFixed(2)}')
-      ..writeln('FPA: Rs. ${calculation.fpaCharge.toStringAsFixed(2)}')
-      ..writeln('QTA: Rs. ${calculation.qtaCharge.toStringAsFixed(2)}');
+      ..writeln('Base Energy: Rs. ${_currentCalculation.baseEnergyCharge.toStringAsFixed(2)}')
+      ..writeln('FPA: Rs. ${_currentCalculation.fpaCharge.toStringAsFixed(2)}')
+      ..writeln('QTA: Rs. ${_currentCalculation.qtaCharge.toStringAsFixed(2)}');
 
-    if (calculation.fixedCharges > 0) {
-      buffer.writeln('Fixed Charges: Rs. ${calculation.fixedCharges.toStringAsFixed(2)}');
+    if (_currentCalculation.fixedCharges > 0) {
+      buffer.writeln('Fixed Charges: Rs. ${_currentCalculation.fixedCharges.toStringAsFixed(2)}');
     }
-    if (calculation.meterRent > 0) {
-      buffer.writeln('Meter Rent: Rs. ${calculation.meterRent.toStringAsFixed(2)}');
+    if (_currentCalculation.meterRent > 0) {
+      buffer.writeln('Meter Rent: Rs. ${_currentCalculation.meterRent.toStringAsFixed(2)}');
     }
-    if (calculation.tvFee > 0) {
-      buffer.writeln('TV Fee: Rs. ${calculation.tvFee.toStringAsFixed(2)}');
+    if (_currentCalculation.tvFee > 0) {
+      buffer.writeln('TV Fee: Rs. ${_currentCalculation.tvFee.toStringAsFixed(2)}');
+    }
+
+    if (_currentCalculation.note != null && _currentCalculation.note!.isNotEmpty) {
+      buffer.writeln('Notes: ${_currentCalculation.note}');
     }
 
     buffer
-      ..writeln('GST & Duties: Rs. ${calculation.gstAndDuties.toStringAsFixed(2)}')
-      ..writeln('Total Payable: Rs. ${calculation.totalBill.toStringAsFixed(2)}');
+      ..writeln('GST & Duties: Rs. ${_currentCalculation.gstAndDuties.toStringAsFixed(2)}')
+      ..writeln('Total Payable: Rs. ${_currentCalculation.totalBill.toStringAsFixed(2)}');
 
     return buffer.toString().trimRight();
   }
 
   Future<void> _saveAndSync(BuildContext context) async {
-    // 1. Save locally offline (Hive & SQLite)
-    await AppDatabase.instance.insertBill(calculation);
-    await HiveStorageService.saveBill(calculation);
-
-    // 2. Attempt Supabase PostgreSQL sync
-    final synced = await SupabaseSyncService.saveBill(calculation);
+    await AppDatabase.instance.insertBill(_currentCalculation);
+    await HiveStorageService.saveBill(_currentCalculation);
+    final synced = await SupabaseSyncService.saveBill(_currentCalculation);
 
     if (context.mounted) {
       ScaffoldMessenger.of(context).clearSnackBars();
@@ -121,14 +158,14 @@ class BillBreakdownScreen extends StatelessWidget {
 
   void _exportPdfReport(BuildContext context) {
     final reportText = PdfReportService.generateAuditReportText(
-      calculation: calculation,
+      calculation: _currentCalculation,
       appliances: [],
     );
 
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Energy Audit & Tariff Report — ${calculation.provider}'),
+        title: Text('Energy Audit & Tariff Report — ${_currentCalculation.provider}'),
         content: SizedBox(
           width: 500,
           child: SingleChildScrollView(
@@ -147,28 +184,29 @@ class BillBreakdownScreen extends StatelessWidget {
       ),
     );
   }
+
   @override
   Widget build(BuildContext context) {
-    final total = calculation.totalBill > 0 ? calculation.totalBill : 1.0;
-    final otherCharges = calculation.fpaCharge +
-        calculation.qtaCharge +
-        calculation.fixedCharges +
-        calculation.meterRent +
-        calculation.tvFee;
+    final total = _currentCalculation.totalBill > 0 ? _currentCalculation.totalBill : 1.0;
+    final otherCharges = _currentCalculation.fpaCharge +
+        _currentCalculation.qtaCharge +
+        _currentCalculation.fixedCharges +
+        _currentCalculation.meterRent +
+        _currentCalculation.tvFee;
 
     final energyFlex =
-        ((calculation.baseEnergyCharge / total) * 1000).round().clamp(0, 1000);
+        ((_currentCalculation.baseEnergyCharge / total) * 1000).round().clamp(0, 1000);
     final otherFlex =
         ((otherCharges / total) * 1000).round().clamp(0, 1000);
     final taxFlex =
-        ((calculation.gstAndDuties / total) * 1000).round().clamp(0, 1000);
+        ((_currentCalculation.gstAndDuties / total) * 1000).round().clamp(0, 1000);
 
     final energyPct =
-        calculation.totalBill > 0 ? (calculation.baseEnergyCharge / total) * 100 : 0.0;
+        _currentCalculation.totalBill > 0 ? (_currentCalculation.baseEnergyCharge / total) * 100 : 0.0;
     final otherPct =
-        calculation.totalBill > 0 ? (otherCharges / total) * 100 : 0.0;
+        _currentCalculation.totalBill > 0 ? (otherCharges / total) * 100 : 0.0;
     final taxPct =
-        calculation.totalBill > 0 ? (calculation.gstAndDuties / total) * 100 : 0.0;
+        _currentCalculation.totalBill > 0 ? (_currentCalculation.gstAndDuties / total) * 100 : 0.0;
 
     return Scaffold(
       appBar: AppBar(
@@ -225,11 +263,12 @@ class BillBreakdownScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 10),
                       Wrap(
-                        spacing: 14,
-                        runSpacing: 6,
+                        spacing: 16,
+                        runSpacing: 4,
+                        alignment: WrapAlignment.center,
                         children: [
                           _legendItem(Colors.blue, 'Base Energy', energyPct),
-                          _legendItem(Colors.amber.shade700, 'FPA/QTA/Fees', otherPct),
+                          _legendItem(Colors.amber.shade700, 'Adjustments & Rent', otherPct),
                           _legendItem(Colors.teal, 'GST & Duties', taxPct),
                         ],
                       ),
@@ -237,7 +276,6 @@ class BillBreakdownScreen extends StatelessWidget {
                   ),
                 ),
               ),
-
               const SizedBox(height: 12),
               Card(
                 child: Padding(
@@ -249,7 +287,7 @@ class BillBreakdownScreen extends StatelessWidget {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            'DISCO: ${calculation.provider}',
+                            'DISCO: ${_currentCalculation.provider}',
                             style: const TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.bold,
@@ -257,18 +295,18 @@ class BillBreakdownScreen extends StatelessWidget {
                           ),
                           Chip(
                             label: Text(
-                              calculation.is6MonthUnprotectedLocked
+                              _currentCalculation.is6MonthUnprotectedLocked
                                   ? 'Unprotected (6M Lock)'
-                                  : (calculation.isProtected ? 'Protected' : 'Unprotected'),
+                                  : (_currentCalculation.isProtected ? 'Protected' : 'Unprotected'),
                               style: TextStyle(
-                                color: calculation.isProtected
+                                color: _currentCalculation.isProtected
                                     ? Colors.green.shade900
                                     : Colors.red.shade900,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 12,
                               ),
                             ),
-                            backgroundColor: calculation.isProtected
+                            backgroundColor: _currentCalculation.isProtected
                                 ? Colors.green.shade100
                                 : Colors.red.shade100,
                             visualDensity: VisualDensity.compact,
@@ -277,37 +315,77 @@ class BillBreakdownScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Meter: ${calculation.isThreePhase ? "Three-Phase (3P)" : "Single-Phase (1P)"} • Units: ${calculation.totalUnits.toStringAsFixed(1)} kWh '
-                        '(Off-Peak: ${calculation.offPeakUnits.toStringAsFixed(1)}, Peak: ${calculation.peakUnits.toStringAsFixed(1)})',
+                        'Meter: ${_currentCalculation.isThreePhase ? "Three-Phase (3P)" : "Single-Phase (1P)"} • Units: ${_currentCalculation.totalUnits.toStringAsFixed(1)} kWh '
+                        '(Off-Peak: ${_currentCalculation.offPeakUnits.toStringAsFixed(1)}, Peak: ${_currentCalculation.peakUnits.toStringAsFixed(1)})',
                         style: const TextStyle(fontSize: 13),
                       ),
                       const Divider(height: 20),
-                      _row('Base Energy Charge', calculation.baseEnergyCharge),
-                      _row('Fuel Price Adjustment (FPA)', calculation.fpaCharge),
-                      _row('Quarterly Tariff Adj. (QTA)', calculation.qtaCharge),
-                      if (calculation.fixedCharges > 0)
-                        _row('Fixed Charges', calculation.fixedCharges),
-                      if (calculation.meterRent > 0)
+                      _row('Base Energy Charge', _currentCalculation.baseEnergyCharge),
+                      _row('Fuel Price Adjustment (FPA)', _currentCalculation.fpaCharge),
+                      _row('Quarterly Tariff Adj. (QTA)', _currentCalculation.qtaCharge),
+                      if (_currentCalculation.fixedCharges > 0)
+                        _row('Fixed Charges', _currentCalculation.fixedCharges),
+                      if (_currentCalculation.meterRent > 0)
                         _row(
-                          calculation.isThreePhase ? 'Meter Rent (3-Phase)' : 'Meter Rent (1-Phase)',
-                          calculation.meterRent,
+                          _currentCalculation.isThreePhase ? 'Meter Rent (3-Phase)' : 'Meter Rent (1-Phase)',
+                          _currentCalculation.meterRent,
                         ),
-                      if (calculation.tvFee > 0)
-                        _row('PTV Fee', calculation.tvFee),
-                      if (calculation.electricityDuty > 0)
-                        _row('Electricity Duty', calculation.electricityDuty),
-                      _row('GST & Duties (18%)', calculation.gstAndDuties),
+                      if (_currentCalculation.tvFee > 0)
+                        _row('PTV Fee', _currentCalculation.tvFee),
+                      if (_currentCalculation.electricityDuty > 0)
+                        _row('Electricity Duty', _currentCalculation.electricityDuty),
+                      _row('GST & Duties (18%)', _currentCalculation.gstAndDuties),
                       const Divider(height: 20),
                       _row(
                         'Estimated Total Bill',
-                        calculation.totalBill,
+                        _currentCalculation.totalBill,
                         isBold: true,
                       ),
                     ],
                   ),
                 ),
               ),
+              const SizedBox(height: 12),
+
+              // Bill Notes & Memos Card
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(Icons.edit_note_rounded, color: Colors.teal),
+                          SizedBox(width: 8),
+                          Text('Bill Notes & Memos', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _noteController,
+                        maxLines: 3,
+                        decoration: const InputDecoration(
+                          hintText: 'Add payment notes, meter reading reminders, or receipt references...',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(backgroundColor: const Color(0xFF0F766E)),
+                          icon: const Icon(Icons.check, size: 16),
+                          label: const Text('Save Note'),
+                          onPressed: _saveNote,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
               const SizedBox(height: 16),
+
               FilledButton.icon(
                 style: FilledButton.styleFrom(
                   backgroundColor: const Color(0xFF0F766E),
@@ -330,7 +408,7 @@ class BillBreakdownScreen extends StatelessWidget {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (_) => ComparisonScreen(currentBill: calculation),
+                      builder: (_) => ComparisonScreen(currentBill: _currentCalculation),
                     ),
                   );
                 },
@@ -373,4 +451,3 @@ class BillBreakdownScreen extends StatelessWidget {
     );
   }
 }
-
