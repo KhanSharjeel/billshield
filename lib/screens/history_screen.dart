@@ -3,7 +3,7 @@ import 'package:billshield/models/bill_calculation.dart';
 import 'package:billshield/database/app_database.dart';
 import 'package:billshield/services/hive_storage_service.dart';
 import 'package:billshield/services/supabase_sync_service.dart';
-import 'package:billshield/services/supabase_service.dart';
+import 'package:billshield/services/pdf_report_service.dart';
 import 'package:billshield/screens/bill_breakdown_screen.dart';
 
 class HistoryScreen extends StatefulWidget {
@@ -60,73 +60,65 @@ class _HistoryScreenState extends State<HistoryScreen> {
   }
 
   Future<void> _loadBills() async {
-    try {
-      final dbBills = await AppDatabase.instance.getSavedBills();
-      if (dbBills.isNotEmpty) {
-        setState(() {
-          _bills = dbBills;
-          _filteredBills = dbBills;
-          _isLoading = false;
-        });
-        return;
+    setState(() => _isLoading = true);
+    List<BillCalculation> bills = [];
+
+    if (_isSupabaseConnected) {
+      try {
+        final remoteBills = await SupabaseSyncService.fetchBills();
+        if (remoteBills.isNotEmpty) {
+          bills = remoteBills;
+        }
+      } catch (e) {
+        debugPrint('Supabase fetch error in history: $e');
       }
-    } catch (_) {}
-
-    // Fallback to Hive if DB empty
-    final hiveBills = HiveStorageService.getSavedBills();
-    setState(() {
-      _bills = hiveBills;
-      _filteredBills = hiveBills;
-      _isLoading = false;
-    });
-  }
-
-  Future<void> _syncWithMysql() async {
-    final connected = await SupabaseSyncService.checkConnection();
-    setState(() => _isSupabaseConnected = connected);
-
-    if (!connected) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).clearSnackBars();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Supabase cloud offline (https://qcczosktrxxvikwqcveg.supabase.co). Using local history.'),
-          ),
-        );
-      }
-      return;
     }
 
-    final remoteBills = await SupabaseSyncService.fetchBills();
-    if (remoteBills.isNotEmpty) {
+    if (bills.isEmpty) {
+      try {
+        final dbBills = await AppDatabase.instance.getSavedBills();
+        if (dbBills.isNotEmpty) {
+          bills = dbBills;
+        }
+      } catch (_) {}
+    }
+
+    if (bills.isEmpty) {
+      bills = HiveStorageService.getSavedBills();
+    }
+
+    if (mounted) {
       setState(() {
-        final Map<String, BillCalculation> map = {};
-        for (final b in _bills) {
-          map['${b.provider}_${b.totalBill.round()}_${b.totalUnits.round()}'] = b;
-        }
-        for (final b in remoteBills) {
-          map['${b.provider}_${b.totalBill.round()}_${b.totalUnits.round()}'] = b;
-        }
-        _bills = map.values.toList();
-        _filteredBills = _bills;
+        _bills = bills;
+        _filteredBills = bills;
+        _isLoading = false;
       });
     }
+  }
+
+  Future<void> _syncWithSupabase() async {
+    final connected = await SupabaseSyncService.checkConnection();
+    setState(() => _isSupabaseConnected = connected);
+    await _loadBills();
 
     if (mounted) {
       ScaffoldMessenger.of(context).clearSnackBars();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Synced ${remoteBills.length} bills from Supabase PostgreSQL.'),
+          content: Text(_isSupabaseConnected
+              ? 'Successfully synced bill history from Supabase PostgreSQL.'
+              : 'Supabase cloud offline (https://qcczosktrxxvikwqcveg.supabase.co). Using local fallback history.'),
         ),
       );
     }
   }
-
   Future<void> _deleteBillWithUndo(BillCalculation bill, int index) async {
     final deletedBill = bill;
     if (bill.id != null) {
+      if (_isSupabaseConnected) {
+        await SupabaseSyncService.deleteBill(bill.id!);
+      }
       await AppDatabase.instance.deleteBill(bill.id!);
-      await SupabaseSyncService.saveBill(bill); // sync delete/save state
     }
     await HiveStorageService.deleteBillAt(index);
     await _loadBills();
@@ -141,7 +133,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
           onPressed: () async {
             await AppDatabase.instance.insertBill(deletedBill);
             await HiveStorageService.saveBill(deletedBill);
-            await SupabaseSyncService.saveBill(deletedBill);
+            if (_isSupabaseConnected) {
+              await SupabaseSyncService.saveBill(deletedBill);
+            }
             _loadBills();
           },
         ),
@@ -152,7 +146,14 @@ class _HistoryScreenState extends State<HistoryScreen> {
   Future<void> _clearAllWithUndo() async {
     if (_bills.isEmpty) return;
     final previousBills = List<BillCalculation>.from(_bills);
-    await AppDatabase.instance.clearAllBills();
+    for (final b in previousBills) {
+      if (b.id != null) {
+        if (_isSupabaseConnected) {
+          await SupabaseSyncService.deleteBill(b.id!);
+        }
+        await AppDatabase.instance.deleteBill(b.id!);
+      }
+    }
     await HiveStorageService.clearAllBills();
     await _loadBills();
 
@@ -167,10 +168,42 @@ class _HistoryScreenState extends State<HistoryScreen> {
             for (final b in previousBills) {
               await AppDatabase.instance.insertBill(b);
               await HiveStorageService.saveBill(b);
+              if (_isSupabaseConnected) {
+                await SupabaseSyncService.saveBill(b);
+              }
             }
             _loadBills();
           },
         ),
+      ),
+    );
+  }
+
+  void _exportPdfReport(BillCalculation bill) {
+    final reportText = PdfReportService.generateAuditReportText(
+      calculation: bill,
+      appliances: [],
+    );
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Energy Audit & Tariff Report — ${bill.provider}'),
+        content: SizedBox(
+          width: 500,
+          child: SingleChildScrollView(
+            child: SelectableText(
+              reportText,
+              style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close'),
+          ),
+        ],
       ),
     );
   }
@@ -193,7 +226,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 color: _isSupabaseConnected ? Colors.green.shade900 : Colors.red.shade900,
               ),
               label: Text(
-                _isSupabaseConnected ? 'MySQL Online' : 'MySQL Offline',
+                _isSupabaseConnected ? 'Supabase Connected' : 'Supabase Offline',
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.bold,
@@ -201,13 +234,13 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 ),
               ),
               backgroundColor: _isSupabaseConnected ? Colors.green.shade100 : Colors.red.shade100,
-              onPressed: _syncWithMysql,
+              onPressed: _syncWithSupabase,
             ),
           ),
           IconButton(
             icon: const Icon(Icons.sync_rounded),
-            tooltip: 'Sync MySQL',
-            onPressed: _syncWithMysql,
+            tooltip: 'Sync Supabase',
+            onPressed: _syncWithSupabase,
           ),
           if (_bills.isNotEmpty)
             IconButton(
@@ -262,6 +295,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     ),
                   ),
                 ),
+
               Expanded(
                 child: _isLoading
                     ? const Center(child: CircularProgressIndicator())
@@ -322,10 +356,21 @@ class _HistoryScreenState extends State<HistoryScreen> {
                                     style: const TextStyle(fontSize: 12),
                                   ),
                                   isThreeLine: true,
-                                  trailing: IconButton(
-                                    icon: const Icon(Icons.delete_outline_rounded,
-                                        color: Colors.redAccent),
-                                    onPressed: () => _deleteBillWithUndo(bill, index),
+                                  trailing: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      IconButton(
+                                        icon: const Icon(Icons.picture_as_pdf_rounded, color: Colors.blueAccent),
+                                        tooltip: 'Export Audit PDF',
+                                        onPressed: () => _exportPdfReport(bill),
+                                      ),
+                                      IconButton(
+                                        icon: const Icon(Icons.delete_outline_rounded,
+                                            color: Colors.redAccent),
+                                        tooltip: 'Delete',
+                                        onPressed: () => _deleteBillWithUndo(bill, index),
+                                      ),
+                                    ],
                                   ),
                                   onTap: () {
                                     Navigator.push(
@@ -348,3 +393,4 @@ class _HistoryScreenState extends State<HistoryScreen> {
     );
   }
 }
+

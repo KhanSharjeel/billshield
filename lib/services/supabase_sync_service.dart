@@ -27,7 +27,7 @@ class SupabaseSyncService {
       return data.map((item) {
         final map = item as Map<String, dynamic>;
         return BillCalculation(
-          id: null,
+          id: map['id']?.toString(),
           provider: map['provider'] as String? ?? 'IESCO',
           totalUnits: (map['total_units'] as num?)?.toDouble() ?? 0.0,
           peakUnits: (map['peak_units'] as num?)?.toDouble() ?? 0.0,
@@ -72,6 +72,17 @@ class SupabaseSyncService {
       return true;
     } catch (e) {
       debugPrint('Supabase saveBill error: ');
+      return false;
+    }
+  }
+  static Future<bool> deleteBill(String id) async {
+    final client = SupabaseService.client;
+    if (client == null) return false;
+    try {
+      await client.from('electricity_bills').delete().eq('id', id);
+      return true;
+    } catch (e) {
+      debugPrint('Supabase deleteBill error: $e');
       return false;
     }
   }

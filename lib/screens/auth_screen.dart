@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:billshield/services/supabase_sync_service.dart';
-import 'package:billshield/services/supabase_service.dart';
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});

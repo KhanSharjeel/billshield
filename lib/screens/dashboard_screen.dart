@@ -13,8 +13,6 @@ import 'package:billshield/widgets/appliance_tile.dart';
 import 'package:billshield/widgets/bill_charges_section.dart';
 import 'package:billshield/widgets/energy_donut_chart.dart';
 import 'package:billshield/screens/bill_breakdown_screen.dart';
-import 'package:billshield/screens/history_screen.dart';
-import 'package:billshield/screens/settings_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   final bool isDarkMode;

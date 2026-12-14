@@ -3,7 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:billshield/models/bill_calculation.dart';
 import 'package:billshield/database/app_database.dart';
 import 'package:billshield/services/hive_storage_service.dart';
-import 'package:billshield/services/mysql_sync_service.dart';
+import 'package:billshield/services/supabase_sync_service.dart';
+import 'package:billshield/services/pdf_report_service.dart';
 
 class BillBreakdownScreen extends StatelessWidget {
   final BillCalculation calculation;
@@ -87,8 +88,8 @@ class BillBreakdownScreen extends StatelessWidget {
     await AppDatabase.instance.insertBill(calculation);
     await HiveStorageService.saveBill(calculation);
 
-    // 2. Attempt MySQL sync
-    final synced = await MysqlSyncService.saveBill(calculation);
+    // 2. Attempt Supabase PostgreSQL sync
+    final synced = await SupabaseSyncService.saveBill(calculation);
 
     if (context.mounted) {
       ScaffoldMessenger.of(context).clearSnackBars();
@@ -105,8 +106,8 @@ class BillBreakdownScreen extends StatelessWidget {
               Expanded(
                 child: Text(
                   synced
-                      ? 'Saved locally & synced to MySQL (billshield_db)'
-                      : 'Saved locally offline (MySQL server offline)',
+                      ? 'Saved locally & synced to Supabase PostgreSQL'
+                      : 'Saved locally offline (Supabase cloud offline)',
                 ),
               ),
             ],
@@ -117,6 +118,34 @@ class BillBreakdownScreen extends StatelessWidget {
     }
   }
 
+  void _exportPdfReport(BuildContext context) {
+    final reportText = PdfReportService.generateAuditReportText(
+      calculation: calculation,
+      appliances: [],
+    );
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Energy Audit & Tariff Report — ${calculation.provider}'),
+        content: SizedBox(
+          width: 500,
+          child: SingleChildScrollView(
+            child: SelectableText(
+              reportText,
+              style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
   @override
   Widget build(BuildContext context) {
     final total = calculation.totalBill > 0 ? calculation.totalBill : 1.0;
@@ -141,7 +170,16 @@ class BillBreakdownScreen extends StatelessWidget {
         calculation.totalBill > 0 ? (calculation.gstAndDuties / total) * 100 : 0.0;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Itemized Bill Breakdown')),
+      appBar: AppBar(
+        title: const Text('Itemized Bill Breakdown'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.picture_as_pdf_rounded),
+            tooltip: 'Export Audit PDF',
+            onPressed: () => _exportPdfReport(context),
+          ),
+        ],
+      ),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 820),
@@ -198,6 +236,7 @@ class BillBreakdownScreen extends StatelessWidget {
                   ),
                 ),
               ),
+
               const SizedBox(height: 12),
               Card(
                 child: Padding(
@@ -305,3 +344,4 @@ class BillBreakdownScreen extends StatelessWidget {
     );
   }
 }
+
