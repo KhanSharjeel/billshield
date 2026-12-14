@@ -5,6 +5,7 @@ import 'package:billshield/services/hive_storage_service.dart';
 import 'package:billshield/widgets/consumption_trend_chart.dart';
 import 'package:billshield/widgets/energy_donut_chart.dart';
 import 'package:billshield/widgets/smart_alerts_card.dart';
+import 'package:billshield/widgets/ai_energy_assistant_card.dart';
 import 'package:billshield/models/appliance_item.dart';
 
 class InsightsScreen extends StatefulWidget {
@@ -144,6 +145,13 @@ class _InsightsScreenState extends State<InsightsScreen> {
                     ],
                   ),
                 ),
+              ),
+              const SizedBox(height: 12),
+
+              // AI Energy Coach & Advisor Card
+              AiEnergyAssistantCard(
+                calculation: latestBill,
+                appliances: _workspaceAppliances,
               ),
               const SizedBox(height: 12),
 
