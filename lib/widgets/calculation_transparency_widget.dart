@@ -35,7 +35,7 @@ class CalculationTransparencyWidget extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.between,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               const Row(
                 children: [
@@ -81,7 +81,7 @@ class CalculationTransparencyWidget extends StatelessWidget {
                 _buildStep(
                   stepNumber: '3',
                   title: 'Adjustments (FPA & QTA)',
-                  description: '• Fuel Price Adjustment (FPA): ${calculation.totalUnits.toStringAsFixed(1)} kWh × Rs. ${calculation.fpaRatePerUnit.toStringAsFixed(2)}/u = Rs. ${calculation.fpaCharge.toStringAsFixed(2)}\n• Quarterly Tariff Adjustment (QTA): ${calculation.totalUnits.toStringAsFixed(1)} kWh × Rs. ${calculation.qtaRatePerUnit.toStringAsFixed(2)}/u = Rs. ${calculation.qtaCharge.toStringAsFixed(2)}',
+                  description: '• Fuel Price Adjustment (FPA) Total = Rs. \\n• Quarterly Tariff Adjustment (QTA) Total = Rs. ',// ${calculation.totalUnits.toStringAsFixed(1)} kWh × Rs. ${calculation.fpaRatePerUnit.toStringAsFixed(2)}Charge = Rs. ${calculation.fpaCharge.toStringAsFixed(2)}\n• Quarterly Tariff Adjustment (QTA): ${calculation.totalUnits.toStringAsFixed(1)} kWh × Rs. ${calculation.qtaRatePerUnit.toStringAsFixed(2)}Charge = Rs. ${calculation.qtaCharge.toStringAsFixed(2)}',
                 ),
                 _buildStep(
                   stepNumber: '4',
