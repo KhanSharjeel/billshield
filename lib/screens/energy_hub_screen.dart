@@ -5,7 +5,7 @@ import 'package:billshield/models/ups_battery.dart';
 import 'package:billshield/models/scenario_comparison.dart';
 import 'package:billshield/services/nepra_tariff_service.dart';
 import 'package:billshield/database/app_database.dart';
-import 'package:billshield/services/hive_storage_service.dart';
+import 'package:billshield/services/workspace_state.dart';
 import 'package:billshield/widgets/quick_add_appliance.dart';
 import 'package:billshield/widgets/appliance_tile.dart';
 import 'package:billshield/widgets/solar_simulator_card.dart';
@@ -22,12 +22,6 @@ class EnergyHubScreen extends StatefulWidget {
 class _EnergyHubScreenState extends State<EnergyHubScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
-
-  List<ApplianceItem> _appliances = [
-    const ApplianceItem(name: '1.5T Inverter AC', watts: 1500, quantity: 1, dailyHours: 6),
-    const ApplianceItem(name: 'Ceiling Fan', watts: 75, quantity: 3, dailyHours: 10),
-    const ApplianceItem(name: 'Refrigerator', watts: 160, quantity: 1, dailyHours: 14),
-  ];
 
   SolarSystem _solarSystem = const SolarSystem(
     systemCapacityKw: 5.0,
@@ -46,44 +40,25 @@ class _EnergyHubScreenState extends State<EnergyHubScreen>
   void initState() {
     super.initState();
     _tabController = TabController(length: 4, vsync: this);
-    _loadWorkspace();
-  }
-
-  Future<void> _loadWorkspace() async {
-    final workspace = HiveStorageService.loadWorkspace();
-    if (workspace != null && workspace['appliances'] != null) {
-      final raw = workspace['appliances'];
-      if (raw is List) {
-        final parsed = raw.map((item) {
-          if (item is ApplianceItem) return item;
-          if (item is Map) return ApplianceItem.fromMap(item);
-          return const ApplianceItem(name: 'Appliance', watts: 100, quantity: 1, dailyHours: 1);
-        }).toList();
-        if (parsed.isNotEmpty && mounted) {
-          setState(() {
-            _appliances = parsed;
-          });
-        }
-      }
-    }
-  }
-
-  Future<void> _persistWorkspace() async {
-    await AppDatabase.instance.saveActiveAppliances(_appliances);
-    await HiveStorageService.saveWorkspace(
-      provider: 'IESCO',
-      appliances: _appliances,
-      fpaRate: 2.50,
-      qtaRate: 1.75,
-      fixedCharges: 0.0,
-      includeMeterRent: true,
-    );
+    WorkspaceState.instance.load();
+    WorkspaceState.instance.addListener(_onStateChanged);
   }
 
   @override
   void dispose() {
+    WorkspaceState.instance.removeListener(_onStateChanged);
     _tabController.dispose();
     super.dispose();
+  }
+
+  void _onStateChanged() {
+    if (mounted) setState(() {});
+  }
+
+  List<ApplianceItem> get _appliances => WorkspaceState.instance.appliances;
+
+  Future<void> _persistWorkspace() async {
+    await WorkspaceState.instance.save();
   }
 
   @override
@@ -129,11 +104,11 @@ class _EnergyHubScreenState extends State<EnergyHubScreen>
                 children: [
                   QuickAddApplianceSection(
                     onAddPreset: (preset) {
-                      setState(() => _appliances.add(preset));
+                      WorkspaceState.instance.updateAppliances(List.from(_appliances)..add(preset));
                       _persistWorkspace();
                     },
                     onApplyHouseholdBundle: (bundle) {
-                      setState(() => _appliances = List<ApplianceItem>.from(bundle));
+                      WorkspaceState.instance.updateAppliances(bundle);
                       _persistWorkspace();
                     },
                   ),
@@ -150,7 +125,7 @@ class _EnergyHubScreenState extends State<EnergyHubScreen>
                       if (_appliances.isNotEmpty)
                         TextButton(
                           onPressed: () {
-                            setState(() => _appliances.clear());
+                            WorkspaceState.instance.updateAppliances([]);
                             _persistWorkspace();
                           },
                           child: const Text('Clear All'),
@@ -176,19 +151,19 @@ class _EnergyHubScreenState extends State<EnergyHubScreen>
                         item: item,
                         estimatedMonthlyCost: cost,
                         onDelete: () {
-                          setState(() => _appliances.removeAt(index));
+                          WorkspaceState.instance.updateAppliances(List.from(_appliances)..removeAt(index));
                           _persistWorkspace();
                         },
                         onQuantityChanged: (qty) {
-                          setState(() {
-                            _appliances[index] = item.copyWith(quantity: qty);
-                          });
+                          final updated = List<ApplianceItem>.from(_appliances);
+                          updated[index] = item.copyWith(quantity: qty);
+                          WorkspaceState.instance.updateAppliances(updated);
                           _persistWorkspace();
                         },
                         onPeakChanged: (peak) {
-                          setState(() {
-                            _appliances[index] = item.copyWith(isPeakHours: peak);
-                          });
+                          final updated = List<ApplianceItem>.from(_appliances);
+                          updated[index] = item.copyWith(isPeakHours: peak);
+                          WorkspaceState.instance.updateAppliances(updated);
                           _persistWorkspace();
                         },
                       );
