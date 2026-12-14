@@ -5,6 +5,7 @@ import 'package:billshield/database/app_database.dart';
 import 'package:billshield/services/hive_storage_service.dart';
 import 'package:billshield/services/supabase_sync_service.dart';
 import 'package:billshield/services/pdf_report_service.dart';
+import 'package:billshield/screens/comparison_screen.dart';
 
 class BillBreakdownScreen extends StatelessWidget {
   final BillCalculation calculation;
@@ -316,6 +317,23 @@ class BillBreakdownScreen extends StatelessWidget {
                 icon: const Icon(Icons.picture_as_pdf_rounded),
                 label: const Text('Export Energy Audit PDF Report', style: TextStyle(fontWeight: FontWeight.bold)),
                 onPressed: () => _exportPdfReport(context),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                ),
+                icon: const Icon(Icons.compare_arrows_rounded),
+                label: const Text('Compare Scenarios (What-If)', style: TextStyle(fontWeight: FontWeight.bold)),
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => ComparisonScreen(currentBill: calculation),
+                    ),
+                  );
+                },
               ),
               const SizedBox(height: 12),
               Row(
