@@ -7,6 +7,7 @@ import 'package:billshield/screens/history_screen.dart';
 import 'package:billshield/screens/settings_screen.dart';
 import 'package:billshield/screens/component_showcase_screen.dart';
 import 'package:billshield/widgets/limelight_navigation_bar.dart';
+import 'package:billshield/widgets/bill_shield_logo.dart';
 
 class MainNavigationScreen extends StatefulWidget {
   final bool isDarkMode;
@@ -43,24 +44,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.primary,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: const Icon(
-                Icons.electric_bolt_rounded,
-                color: Colors.white,
-                size: 20,
-              ),
-            ),
-            const SizedBox(width: 10),
-            const Text('BillShield'),
-          ],
-        ),
+        title: const BillShieldLogo(size: 32),
         actions: [
           IconButton(
             tooltip: 'Notifications',
