@@ -5,7 +5,6 @@ import 'package:billshield/screens/appliances_screen.dart';
 import 'package:billshield/screens/energy_hub_screen.dart';
 import 'package:billshield/screens/history_screen.dart';
 import 'package:billshield/screens/settings_screen.dart';
-import 'package:billshield/screens/component_showcase_screen.dart';
 import 'package:billshield/widgets/limelight_navigation_bar.dart';
 import 'package:billshield/widgets/bill_shield_logo.dart';
 
@@ -39,32 +38,16 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       const NepraCalculatorScreen(),
       const AppliancesScreen(),
       const EnergyHubScreen(),
-      const HistoryScreen(),
+      HistoryScreen(
+        isVisible: _currentIndex == 4,
+        onStartEstimate: () => setState(() => _currentIndex = 1),
+      ),
     ];
 
     return Scaffold(
       appBar: AppBar(
         title: const BillShieldLogo(size: 32),
         actions: [
-          IconButton(
-            tooltip: 'Notifications',
-            icon: const Icon(Icons.notifications_outlined),
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('No new notifications. All tariffs are up to date.')),
-              );
-            },
-          ),
-          IconButton(
-            tooltip: 'Design System Showcase',
-            icon: const Icon(Icons.palette_outlined),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const ComponentShowcaseScreen()),
-              );
-            },
-          ),
           IconButton(
             tooltip: 'Settings',
             icon: const Icon(Icons.settings_outlined),

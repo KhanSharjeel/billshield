@@ -26,7 +26,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
   Future<void> _submit() async {
     final email = _emailController.text.trim();
-    final password = _passwordController.text.trim();
+    final password = _passwordController.text;
     if (email.isEmpty || password.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please enter email and password.')),
@@ -37,12 +37,18 @@ class _AuthScreenState extends State<AuthScreen> {
     setState(() => _isLoading = true);
     try {
       if (_isSignUp) {
-        final res = await SupabaseSyncService.signUp(email, password);
+        final res = await SupabaseSyncService.signUp(
+          email,
+          password,
+          fullName: _nameController.text.trim(),
+        );
         if (res != null) {
           if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Account created successfully! Please check your email for confirmation.')),
-            );
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+              content: Text(res.session == null
+                  ? 'Check your email to confirm your account.'
+                  : 'Your BillShield account is ready.'),
+            ));
             Navigator.pop(context);
           }
         }
@@ -51,7 +57,7 @@ class _AuthScreenState extends State<AuthScreen> {
         if (res != null) {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Successfully signed in to Supabase!')),
+              const SnackBar(content: Text('Signed in to BillShield.')),
             );
             Navigator.pop(context);
           }
@@ -74,7 +80,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(_isSignUp ? 'Create Supabase Account' : 'Sign In to Supabase'),
+        title: Text(_isSignUp ? 'Create an account' : 'Sign in'),
       ),
       body: Center(
         child: ConstrainedBox(
@@ -95,8 +101,8 @@ class _AuthScreenState extends State<AuthScreen> {
                   const SizedBox(height: 6),
                   Text(
                     _isSignUp
-                        ? 'Sync your electricity simulations securely to Supabase PostgreSQL.'
-                        : 'Access your synchronized billing history and preferences.',
+                        ? 'Keep your saved estimates available across devices.'
+                        : 'Open the estimates saved to your account.',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 13),
                   ),

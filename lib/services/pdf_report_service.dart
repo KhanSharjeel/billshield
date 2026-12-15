@@ -20,7 +20,7 @@ class PdfReportService {
       ..writeln('Provider (DISCO): ${calculation.provider}')
       ..writeln('Meter Type: ${calculation.isThreePhase ? "Three-Phase (3P)" : "Single-Phase (1P)"}')
       ..writeln(
-        'Slab Status: ${calculation.is6MonthUnprotectedLocked ? "UNPROTECTED (6-Month Lock)" : (calculation.isProtected ? "PROTECTED (<=200 kWh)" : "UNPROTECTED (>200 kWh)")}',
+        'Tariff category: ${calculation.tariffCategory ?? (calculation.isProtected ? "Protected" : "Unprotected")}',
       )
       ..writeln(
         'Date Generated: ${calculation.timestamp.day}/${calculation.timestamp.month}/${calculation.timestamp.year}',
@@ -42,7 +42,8 @@ class PdfReportService {
       buffer.writeln('Fixed Charges:           Rs. ${calculation.fixedCharges.toStringAsFixed(2)}');
     }
     if (calculation.meterRent > 0) {
-      buffer.writeln('Meter Rent:              Rs. ${calculation.meterRent.toStringAsFixed(2)}');
+      final label = calculation.tariffCategory == null ? 'Meter rent' : 'Minimum monthly charge adjustment';
+      buffer.writeln('$label: Rs. ${calculation.meterRent.toStringAsFixed(2)}');
     }
     if (calculation.tvFee > 0) {
       buffer.writeln('PTV Fee:                 Rs. ${calculation.tvFee.toStringAsFixed(2)}');
@@ -51,13 +52,20 @@ class PdfReportService {
       buffer.writeln('Electricity Duty:        Rs. ${calculation.electricityDuty.toStringAsFixed(2)}');
     }
 
+    if (calculation.otherCharges != 0) {
+      buffer.writeln('Other charges or credits: Rs. ${calculation.otherCharges.toStringAsFixed(2)}');
+    }
     buffer
-      ..writeln('GST & Duties (18%):      Rs. ${calculation.gstAndDuties.toStringAsFixed(2)}')
+      ..writeln('GST:                     Rs. ${calculation.gstAndDuties.toStringAsFixed(2)}')
       ..writeln('----------------------------------------------------')
       ..writeln('TOTAL ESTIMATED BILL:    Rs. ${calculation.totalBill.toStringAsFixed(2)}')
       ..writeln('====================================================')
       ..writeln('APPLIANCE CATEGORY BREAKDOWN')
       ..writeln('----------------------------------------------------');
+
+    if (calculation.estimateDetails case final String details when details.isNotEmpty) {
+      buffer.writeln(details);
+    }
 
     categoryUnits.forEach((category, units) {
       if (units > 0) {

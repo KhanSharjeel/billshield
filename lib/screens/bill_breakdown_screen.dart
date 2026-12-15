@@ -1,17 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:billshield/models/bill_calculation.dart';
-import 'package:billshield/database/app_database.dart';
-import 'package:billshield/services/hive_storage_service.dart';
-import 'package:billshield/services/supabase_sync_service.dart';
+import 'package:billshield/services/bill_history_service.dart';
 import 'package:billshield/services/pdf_report_service.dart';
 import 'package:billshield/screens/comparison_screen.dart';
 import 'package:billshield/widgets/calculation_transparency_widget.dart';
 
 class BillBreakdownScreen extends StatefulWidget {
   final BillCalculation calculation;
+  final VoidCallback? onEditInputs;
+  final bool alreadySaved;
 
-  const BillBreakdownScreen({super.key, required this.calculation});
+  const BillBreakdownScreen({
+    super.key,
+    required this.calculation,
+    this.onEditInputs,
+    this.alreadySaved = false,
+  });
 
   @override
   State<BillBreakdownScreen> createState() => _BillBreakdownScreenState();
@@ -20,11 +25,15 @@ class BillBreakdownScreen extends StatefulWidget {
 class _BillBreakdownScreenState extends State<BillBreakdownScreen> {
   late TextEditingController _noteController;
   late BillCalculation _currentCalculation;
+  bool _saving = false;
+  bool _retryCloud = false;
+  late bool _saved;
 
   @override
   void initState() {
     super.initState();
     _currentCalculation = widget.calculation;
+    _saved = widget.alreadySaved;
     _noteController = TextEditingController(text: _currentCalculation.note ?? '');
   }
 
@@ -34,20 +43,7 @@ class _BillBreakdownScreenState extends State<BillBreakdownScreen> {
     super.dispose();
   }
 
-  Future<void> _saveNote() async {
-    HapticFeedback.mediumImpact();
-    final updated = _currentCalculation.copyWith(note: _noteController.text.trim());
-    setState(() => _currentCalculation = updated);
-
-    await AppDatabase.instance.insertBill(updated);
-    await HiveStorageService.saveBill(updated);
-
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Bill note saved successfully!')),
-      );
-    }
-  }
+  bool get _isScheduled => _currentCalculation.tariffCategory != null;
 
   Widget _row(String label, double amount, {bool isBold = false}) {
     final style = TextStyle(
@@ -58,9 +54,17 @@ class _BillBreakdownScreenState extends State<BillBreakdownScreen> {
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(child: Text(label, style: style)),
-          Text('Rs. ${amount.toStringAsFixed(2)}', style: style),
+          const SizedBox(width: 12),
+          Flexible(
+            child: Text(
+              'Rs. ${amount.toStringAsFixed(2)}',
+              style: style,
+              textAlign: TextAlign.end,
+            ),
+          ),
         ],
       ),
     );
@@ -79,18 +83,20 @@ class _BillBreakdownScreenState extends State<BillBreakdownScreen> {
           ),
         ),
         const SizedBox(width: 5),
-        Text(
-          '$label (${pct.toStringAsFixed(0)}%)',
-          style: const TextStyle(fontSize: 12),
+        Flexible(
+          child: Text(
+            '$label (${pct.toStringAsFixed(0)}%)',
+            style: const TextStyle(fontSize: 12),
+          ),
         ),
       ],
     );
   }
 
   String _buildSummaryText() {
-    final status = _currentCalculation.is6MonthUnprotectedLocked
+    final status = _currentCalculation.tariffCategory ?? (_currentCalculation.is6MonthUnprotectedLocked
         ? 'Unprotected (6-Month Rule Lock)'
-        : (_currentCalculation.isProtected ? 'Protected (<=200 kWh)' : 'Unprotected (>200 kWh)');
+        : (_currentCalculation.isProtected ? 'Protected' : 'Unprotected'));
     final buffer = StringBuffer()
       ..writeln('BillShield — ${_currentCalculation.provider} Estimate')
       ..writeln('Status: $status')
@@ -125,34 +131,37 @@ class _BillBreakdownScreenState extends State<BillBreakdownScreen> {
     return buffer.toString().trimRight();
   }
 
-  Future<void> _saveAndSync(BuildContext context) async {
-    await AppDatabase.instance.insertBill(_currentCalculation);
-    await HiveStorageService.saveBill(_currentCalculation);
-    final synced = await SupabaseSyncService.saveBill(_currentCalculation);
-
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).clearSnackBars();
+  Future<void> _saveAndSync() async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    _currentCalculation = BillHistoryService.prepare(
+      _currentCalculation.copyWith(note: _noteController.text.trim()),
+    );
+    final estimate = _currentCalculation;
+    final bool synced;
+    try {
+      synced = await BillHistoryService.save(estimate);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Row(
-            children: [
-              Icon(
-                synced ? Icons.cloud_done : Icons.cloud_off,
-                color: Colors.white,
-                size: 20,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  synced
-                      ? 'Saved locally & synced to Supabase PostgreSQL'
-                      : 'Saved locally offline (Supabase cloud offline)',
-                ),
-              ),
-            ],
-          ),
-          duration: const Duration(seconds: 3),
-        ),
+        const SnackBar(content: Text('Couldn’t save the estimate. Please try again.')),
+      );
+      return;
+    }
+
+    if (mounted) {
+      setState(() {
+        _saving = false;
+        _saved = true;
+        _retryCloud = estimate.ownerId != null && !synced;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(synced
+            ? 'Estimate saved on this device and to your account.'
+            : _retryCloud
+                ? 'Saved on this device. Tap Retry cloud save to sync.'
+                : 'Estimate saved on this device.')),
       );
     }
   }
@@ -166,7 +175,7 @@ class _BillBreakdownScreenState extends State<BillBreakdownScreen> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Energy Audit & Tariff Report — ${_currentCalculation.provider}'),
+        title: Text('Tariff report · ${_currentCalculation.provider}'),
         content: SizedBox(
           width: 500,
           child: SingleChildScrollView(
@@ -188,12 +197,24 @@ class _BillBreakdownScreenState extends State<BillBreakdownScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final categoryExplanation = _isScheduled
+        ? '${_currentCalculation.tariffCategory} · S.R.O. 279(I)/2026'
+        : switch (_currentCalculation) {
+      BillCalculation(is6MonthUnprotectedLocked: true) =>
+        'This estimate uses unprotected rates based on your selection.',
+      BillCalculation(totalUnits: 0) =>
+        'Enter your expected usage to see how charges change.',
+      BillCalculation(isProtected: true) =>
+        'This estimate uses protected rates. Check the category and recent usage history on your bill to confirm.',
+      _ => 'This estimate uses unprotected rates based on the units entered.',
+    };
     final total = _currentCalculation.totalBill > 0 ? _currentCalculation.totalBill : 1.0;
     final otherCharges = _currentCalculation.fpaCharge +
         _currentCalculation.qtaCharge +
         _currentCalculation.fixedCharges +
         _currentCalculation.meterRent +
-        _currentCalculation.tvFee;
+        _currentCalculation.tvFee + _currentCalculation.otherCharges;
 
     final energyFlex =
         ((_currentCalculation.baseEnergyCharge / total) * 1000).round().clamp(0, 1000);
@@ -211,11 +232,11 @@ class _BillBreakdownScreenState extends State<BillBreakdownScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Itemized Bill Breakdown'),
+        title: const Text('Bill estimate'),
         actions: [
           IconButton(
-            icon: const Icon(Icons.picture_as_pdf_rounded),
-            tooltip: 'Export Audit PDF',
+            icon: const Icon(Icons.article_outlined),
+            tooltip: 'View tariff report',
             onPressed: () => _exportPdfReport(context),
           ),
         ],
@@ -226,6 +247,71 @@ class _BillBreakdownScreenState extends State<BillBreakdownScreen> {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              Card(
+                color: theme.colorScheme.primaryContainer,
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Estimated bill',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: theme.colorScheme.onPrimaryContainer,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          'Rs. ${_currentCalculation.totalBill.toStringAsFixed(2)}',
+                          style: theme.textTheme.headlineMedium?.copyWith(
+                            color: theme.colorScheme.onPrimaryContainer,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        '${_currentCalculation.provider} · ${_currentCalculation.totalUnits.toStringAsFixed(1)} units',
+                        style: TextStyle(color: theme.colorScheme.onPrimaryContainer),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        categoryExplanation,
+                        style: TextStyle(color: theme.colorScheme.onPrimaryContainer),
+                      ),
+                      if (_currentCalculation.billingDate case final DateTime date)
+                        Text('Bill issued ${MaterialLocalizations.of(context).formatMediumDate(date)}'),
+                      if (_currentCalculation.estimateDetails case final String details when details.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Text(details),
+                        ),
+                      const SizedBox(height: 16),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          FilledButton.icon(
+                            onPressed: _saving || (_saved && !_retryCloud) ? null : _saveAndSync,
+                            icon: Icon(_saved ? Icons.check : Icons.bookmark_add_outlined),
+                            label: Text(_saving
+                                ? 'Saving…'
+                                : _retryCloud ? 'Retry cloud save' : _saved ? 'Saved' : 'Save estimate'),
+                          ),
+                          if (widget.onEditInputs != null)
+                            OutlinedButton(
+                              onPressed: widget.onEditInputs,
+                              child: const Text('Edit inputs'),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(16),
@@ -284,21 +370,23 @@ class _BillBreakdownScreenState extends State<BillBreakdownScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Text(
-                            'DISCO: ${_currentCalculation.provider}',
-                            style: const TextStyle(
+                          const Text(
+                            'Itemized charges',
+                            style: TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
                           Chip(
                             label: Text(
-                              _currentCalculation.is6MonthUnprotectedLocked
-                                  ? 'Unprotected (6M Lock)'
-                                  : (_currentCalculation.isProtected ? 'Protected' : 'Unprotected'),
+                              _currentCalculation.tariffCategory ?? (_currentCalculation.isProtected
+                                  ? 'Protected rates'
+                                  : 'Unprotected rates'),
                               style: TextStyle(
                                 color: _currentCalculation.isProtected
                                     ? Colors.green.shade900
@@ -328,14 +416,16 @@ class _BillBreakdownScreenState extends State<BillBreakdownScreen> {
                         _row('Fixed Charges', _currentCalculation.fixedCharges),
                       if (_currentCalculation.meterRent > 0)
                         _row(
-                          _currentCalculation.isThreePhase ? 'Meter Rent (3-Phase)' : 'Meter Rent (1-Phase)',
+                          _isScheduled ? 'Minimum monthly charge adjustment' : 'Meter rent',
                           _currentCalculation.meterRent,
                         ),
                       if (_currentCalculation.tvFee > 0)
                         _row('PTV Fee', _currentCalculation.tvFee),
                       if (_currentCalculation.electricityDuty > 0)
                         _row('Electricity Duty', _currentCalculation.electricityDuty),
-                      _row('GST & Duties (18%)', _currentCalculation.gstAndDuties),
+                      _row('GST', _currentCalculation.gstAndDuties),
+                      if (_currentCalculation.otherCharges != 0)
+                        _row('Other charges and credits', _currentCalculation.otherCharges),
                       const Divider(height: 20),
                       _row(
                         'Estimated Total Bill',
@@ -359,12 +449,16 @@ class _BillBreakdownScreenState extends State<BillBreakdownScreen> {
                         children: [
                           Icon(Icons.edit_note_rounded, color: Colors.teal),
                           SizedBox(width: 8),
-                          Text('Bill Notes & Memos', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                          Flexible(
+                            child: Text('Bill notes', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                          ),
                         ],
                       ),
                       const SizedBox(height: 10),
                       TextField(
                         controller: _noteController,
+                        readOnly: _saving || (widget.alreadySaved &&
+                            !(_currentCalculation.id?.startsWith('estimate-') ?? false)),
                         maxLines: 3,
                         decoration: const InputDecoration(
                           hintText: 'Add payment notes, meter reading reminders, or receipt references...',
@@ -372,13 +466,13 @@ class _BillBreakdownScreenState extends State<BillBreakdownScreen> {
                         ),
                       ),
                       const SizedBox(height: 10),
-                      Align(
+                      if (_saved && (_currentCalculation.id?.startsWith('estimate-') ?? false)) Align(
                         alignment: Alignment.centerRight,
                         child: FilledButton.icon(
                           style: FilledButton.styleFrom(backgroundColor: const Color(0xFF0F766E)),
                           icon: const Icon(Icons.check, size: 16),
-                          label: const Text('Save Note'),
-                          onPressed: _saveNote,
+                          label: const Text('Update note'),
+                          onPressed: _saving ? null : _saveAndSync,
                         ),
                       ),
                     ],
@@ -393,18 +487,18 @@ class _BillBreakdownScreenState extends State<BillBreakdownScreen> {
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                 ),
-                icon: const Icon(Icons.picture_as_pdf_rounded),
-                label: const Text('Export Energy Audit PDF Report', style: TextStyle(fontWeight: FontWeight.bold)),
+                icon: const Icon(Icons.article_outlined),
+                label: const Text('View tariff report'),
                 onPressed: () => _exportPdfReport(context),
               ),
               const SizedBox(height: 12),
-              OutlinedButton.icon(
+              if (!_isScheduled) OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                 ),
                 icon: const Icon(Icons.compare_arrows_rounded),
-                label: const Text('Compare Scenarios (What-If)', style: TextStyle(fontWeight: FontWeight.bold)),
+                label: const Text('Compare scenarios'),
                 onPressed: () {
                   Navigator.push(
                     context,
@@ -415,48 +509,34 @@ class _BillBreakdownScreenState extends State<BillBreakdownScreen> {
                 },
               ),
               const SizedBox(height: 12),
-              OutlinedButton.icon(
+              if (!_isScheduled) OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                 ),
                 icon: const Icon(Icons.rule_rounded, color: Colors.teal),
-                label: const Text('Calculation Transparency Mode', style: TextStyle(fontWeight: FontWeight.bold)),
+                label: const Text('How we calculated this'),
                 onPressed: () => CalculationTransparencyWidget.show(
                   context: context,
                   calculation: _currentCalculation,
                 ),
               ),
               const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      icon: const Icon(Icons.copy),
-                      label: const Text('Copy Summary'),
-                      onPressed: () async {
-                        await Clipboard.setData(
-                          ClipboardData(text: _buildSummaryText()),
-                        );
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Bill summary copied to clipboard.'),
-                            ),
-                          );
-                        }
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: FilledButton.icon(
-                      icon: const Icon(Icons.cloud_sync),
-                      label: const Text('Save & Sync'),
-                      onPressed: () => _saveAndSync(context),
-                    ),
-                  ),
-                ],
+              OutlinedButton.icon(
+                icon: const Icon(Icons.copy),
+                label: const Text('Copy summary'),
+                onPressed: () async {
+                  await Clipboard.setData(
+                    ClipboardData(text: _buildSummaryText()),
+                  );
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Bill summary copied to clipboard.'),
+                      ),
+                    );
+                  }
+                },
               ),
             ],
           ),

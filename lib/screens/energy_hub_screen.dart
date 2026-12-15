@@ -4,7 +4,6 @@ import 'package:billshield/models/solar_system.dart';
 import 'package:billshield/models/ups_battery.dart';
 import 'package:billshield/models/scenario_comparison.dart';
 import 'package:billshield/services/nepra_tariff_service.dart';
-import 'package:billshield/database/app_database.dart';
 import 'package:billshield/services/workspace_state.dart';
 import 'package:billshield/widgets/quick_add_appliance.dart';
 import 'package:billshield/widgets/appliance_tile.dart';
@@ -65,15 +64,15 @@ class _EnergyHubScreenState extends State<EnergyHubScreen>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final calculation = NepraTariffService.calculateBill(
-      provider: 'IESCO',
+      provider: WorkspaceState.instance.provider,
       appliances: _appliances,
     );
 
     final comparison = ScenarioComparison(
       scenarioNameA: 'Current Load',
-      scenarioNameB: 'Inverter Optimized',
+      scenarioNameB: 'Illustrative 35% usage reduction',
       unitsA: calculation.totalUnits,
-      unitsB: (calculation.totalUnits * 0.65).clamp(20.0, 1000.0),
+      unitsB: calculation.totalUnits * 0.65,
       billA: calculation.totalBill,
       billB: calculation.totalBill * 0.65,
     );
@@ -143,13 +142,8 @@ class _EnergyHubScreenState extends State<EnergyHubScreen>
                   else
                     ...List.generate(_appliances.length, (index) {
                       final item = _appliances[index];
-                      final cost = NepraTariffService.estimateApplianceMonthlyCost(
-                        item: item,
-                        isProtected: calculation.isProtected,
-                      );
                       return ApplianceTile(
                         item: item,
-                        estimatedMonthlyCost: cost,
                         onDelete: () {
                           WorkspaceState.instance.updateAppliances(List.from(_appliances)..removeAt(index));
                           _persistWorkspace();

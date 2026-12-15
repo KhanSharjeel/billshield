@@ -1,6 +1,7 @@
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:billshield/models/appliance_item.dart';
 import 'package:billshield/models/bill_calculation.dart';
+import 'package:billshield/services/supabase_service.dart';
 
 class HiveStorageService {
   static const String _billsBoxName = 'saved_bills';
@@ -16,16 +17,32 @@ class HiveStorageService {
   static Box get _workspaceBox => Hive.box(_workspaceBoxName);
 
   static Future<void> saveBill(BillCalculation calculation) async {
-    await _billsBox.add(calculation.toMap());
+    final id = calculation.id;
+    if (id != null && id.startsWith('estimate-')) {
+      await _billsBox.put(id, calculation.toMap());
+    } else {
+      await _billsBox.add(calculation.toMap());
+    }
   }
 
   static List<BillCalculation> getSavedBills() {
-    return _billsBox.values
-        .whereType()
-        .map((e) => BillCalculation.fromMap(e))
-        .toList()
-        .reversed
-        .toList();
+    final owner = SupabaseService.client?.auth.currentUser?.id;
+    return [
+      for (final entry in _billsBox.toMap().entries)
+        if (entry.value is Map)
+          BillCalculation.fromMap(entry.value).copyWith(
+            id: entry.key is String ? entry.key as String : 'device-${entry.key}',
+          ),
+    ].where((bill) => bill.ownerId == null || bill.ownerId == owner).toList()
+      ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+  }
+
+  static Future<void> deleteSavedEstimate(String id) async {
+    if (id.startsWith('estimate-')) {
+      await _billsBox.delete(id);
+    } else if (id.startsWith('device-')) {
+      await _billsBox.delete(int.parse(id.substring('device-'.length)));
+    }
   }
 
   static Future<void> deleteBillAt(int reversedIndex) async {

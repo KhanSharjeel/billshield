@@ -20,6 +20,11 @@ class BillCalculation {
   final double totalBill;
   final DateTime timestamp;
   final String? note;
+  final String? tariffCategory;
+  final DateTime? billingDate;
+  final double otherCharges;
+  final String? ownerId;
+  final String? estimateDetails;
 
   const BillCalculation({
     this.id,
@@ -43,6 +48,11 @@ class BillCalculation {
     required this.totalBill,
     required this.timestamp,
     this.note,
+    this.tariffCategory,
+    this.billingDate,
+    this.otherCharges = 0,
+    this.ownerId,
+    this.estimateDetails,
   });
 
   bool get isWarning => isProtected && totalUnits > 150.0 && totalUnits <= 200.0;
@@ -69,6 +79,11 @@ class BillCalculation {
     double? totalBill,
     DateTime? timestamp,
     String? note,
+    String? tariffCategory,
+    DateTime? billingDate,
+    double? otherCharges,
+    String? ownerId,
+    String? estimateDetails,
   }) {
     return BillCalculation(
       id: id ?? this.id,
@@ -92,6 +107,11 @@ class BillCalculation {
       totalBill: totalBill ?? this.totalBill,
       timestamp: timestamp ?? this.timestamp,
       note: note ?? this.note,
+      tariffCategory: tariffCategory ?? this.tariffCategory,
+      billingDate: billingDate ?? this.billingDate,
+      otherCharges: otherCharges ?? this.otherCharges,
+      ownerId: ownerId ?? this.ownerId,
+      estimateDetails: estimateDetails ?? this.estimateDetails,
     );
   }
 
@@ -118,6 +138,11 @@ class BillCalculation {
       'totalBill': totalBill,
       'timestamp': timestamp.toIso8601String(),
       if (note != null) 'note': note,
+      if (tariffCategory != null) 'tariffCategory': tariffCategory,
+      if (billingDate != null) 'billingDate': billingDate!.toIso8601String(),
+      'otherCharges': otherCharges,
+      if (ownerId != null) 'ownerId': ownerId,
+      if (estimateDetails != null) 'estimateDetails': estimateDetails,
     };
   }
 
@@ -148,6 +173,11 @@ class BillCalculation {
       timestamp: DateTime.tryParse(map['timestamp'] as String? ?? '') ??
           DateTime.now(),
       note: map['note'] as String?,
+      tariffCategory: map['tariffCategory'] as String?,
+      billingDate: DateTime.tryParse(map['billingDate'] as String? ?? ''),
+      otherCharges: (map['otherCharges'] as num?)?.toDouble() ?? 0,
+      ownerId: map['ownerId'] as String?,
+      estimateDetails: map['estimateDetails'] as String?,
     );
   }
 }

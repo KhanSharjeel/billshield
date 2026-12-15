@@ -3,7 +3,7 @@ import 'package:billshield/models/appliance_item.dart';
 
 class ApplianceTile extends StatelessWidget {
   final ApplianceItem item;
-  final double estimatedMonthlyCost;
+  final double? estimatedMonthlyCost;
   final VoidCallback? onTap;
   final VoidCallback onDelete;
   final ValueChanged<bool> onPeakChanged;
@@ -12,7 +12,7 @@ class ApplianceTile extends StatelessWidget {
   const ApplianceTile({
     super.key,
     required this.item,
-    required this.estimatedMonthlyCost,
+    this.estimatedMonthlyCost,
     this.onTap,
     required this.onDelete,
     required this.onPeakChanged,
@@ -107,8 +107,8 @@ class ApplianceTile extends StatelessWidget {
                           ),
                     ),
                     const SizedBox(height: 2),
-                    Text(
-                      'Est. ~Rs. ${estimatedMonthlyCost.toStringAsFixed(0)} / month',
+                    if (estimatedMonthlyCost case final double cost) Text(
+                      'Planning estimate: Rs. ${cost.toStringAsFixed(0)} / month',
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,

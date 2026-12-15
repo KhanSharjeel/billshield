@@ -3,7 +3,7 @@ import 'package:billshield/models/appliance_item.dart';
 import 'package:billshield/services/nepra_tariff_service.dart';
 import 'package:billshield/widgets/appliance_tile.dart';
 import 'package:billshield/widgets/quick_add_appliance.dart';
-import 'package:billshield/screens/bill_breakdown_screen.dart';
+import 'package:billshield/screens/nepra_calculator_screen.dart';
 import 'package:billshield/services/workspace_state.dart';
 import 'package:billshield/services/appliance_calculator.dart';
 
@@ -180,7 +180,12 @@ class _AppliancesScreenState extends State<AppliancesScreen> {
   @override
   Widget build(BuildContext context) {
     final th = Theme.of(context);
-    final calc = NepraTariffService.calculateBill(provider: 'IESCO', appliances: _l);
+    final workspace = WorkspaceState.instance;
+    final calc = NepraTariffService.calculateBill(
+      provider: workspace.provider,
+      appliances: _l,
+      is6MonthUnprotectedLocked: workspace.is6MonthLocked,
+    );
     final filtered = _l.where((a) => a.name.toLowerCase().contains(_q.toLowerCase())).toList();
 
     return Scaffold(
@@ -207,9 +212,9 @@ class _AppliancesScreenState extends State<AppliancesScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Total Monthly Est.', style: TextStyle(fontSize: 11, color: Colors.grey)),
+                    const Text('Monthly usage', style: TextStyle(fontSize: 11)),
                     Text(
-                      'Rs. ${calc.totalBill.toStringAsFixed(0)}',
+                      '${calc.totalUnits.toStringAsFixed(1)} kWh',
                       style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: th.colorScheme.primary),
                     ),
                   ],
@@ -218,18 +223,22 @@ class _AppliancesScreenState extends State<AppliancesScreen> {
               FilledButton.icon(
                 onPressed: _l.isEmpty
                     ? null
-                    : () async {
-                        await _save();
-                        if (!context.mounted) return;
+                    : () {
                         Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (_) => BillBreakdownScreen(calculation: calc),
+                            builder: (_) => Scaffold(
+                              appBar: AppBar(title: const Text('From appliances')),
+                              body: NepraCalculatorScreen(
+                                applianceUnits: calc.totalUnits,
+                                appliancePeakUnits: calc.peakUnits,
+                              ),
+                            ),
                           ),
                         );
                       },
                 icon: const Icon(Icons.calculate_rounded),
-                label: const Text('Calculate Electricity Bill'),
+                label: const Text('Estimate bill'),
               ),
             ],
           ),
@@ -333,10 +342,8 @@ class _AppliancesScreenState extends State<AppliancesScreen> {
               else
                 ...List.generate(filtered.length, (index) {
                   final item = filtered[index];
-                  final cost = NepraTariffService.estimateApplianceMonthlyCost(item: item, isProtected: calc.isProtected);
                   return ApplianceTile(
                     item: item,
-                    estimatedMonthlyCost: cost,
                     onDelete: () { _update(List.from(_l)..remove(item)); _save(); },
                     onQuantityChanged: (q) {
                       final updated = List<ApplianceItem>.from(_l);

@@ -1,16 +1,12 @@
+﻿import 'package:billshield/screens/nepra_calculator_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:billshield/models/appliance_item.dart';
 import 'package:billshield/models/electricity_provider.dart';
-import 'package:billshield/services/nepra_tariff_service.dart';
 import 'package:billshield/services/appliance_calculator.dart';
 import 'package:billshield/widgets/provider_selection_sheet.dart';
-import 'package:billshield/widgets/protected_status_card.dart';
-import 'package:billshield/widgets/bill_summary_card.dart';
 import 'package:billshield/widgets/quick_add_appliance.dart';
 import 'package:billshield/widgets/appliance_tile.dart';
-import 'package:billshield/widgets/bill_charges_section.dart';
 import 'package:billshield/widgets/energy_donut_chart.dart';
-import 'package:billshield/screens/bill_breakdown_screen.dart';
 import 'package:billshield/widgets/bill_due_reminder_widget.dart';
 import 'package:billshield/services/workspace_state.dart';
 
@@ -32,92 +28,31 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
-  String _selectedProvider = 'IESCO';
-  double _fpaRate = 2.50;
-  double _qtaRate = 1.75;
-  double _fixedCharges = 0.0;
-  bool _includeMeterRent = true;
-  bool _includeTvFee = false;
-  bool _isThreePhase = false;
-  bool _is6MonthLocked = false;
+  final _workspace = WorkspaceState.instance;
 
   @override
   void initState() {
     super.initState();
-    WorkspaceState.instance.load();
-    WorkspaceState.instance.addListener(_onWorkspaceChanged);
-    _loadPersistedData();
+    _workspace.load();
+    _workspace.addListener(_onWorkspaceChanged);
   }
 
   @override
   void dispose() {
-    WorkspaceState.instance.removeListener(_onWorkspaceChanged);
+    _workspace.removeListener(_onWorkspaceChanged);
     super.dispose();
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    WorkspaceState.instance.load();
-    _loadPersistedData();
-  }
-
   void _onWorkspaceChanged() {
-    if (mounted) {
-      setState(() {
-        _selectedProvider = WorkspaceState.instance.provider;
-        _fpaRate = WorkspaceState.instance.fpaRate;
-        _qtaRate = WorkspaceState.instance.qtaRate;
-        _fixedCharges = WorkspaceState.instance.fixedCharges;
-        _includeMeterRent = WorkspaceState.instance.includeMeterRent;
-        _includeTvFee = WorkspaceState.instance.includeTvFee;
-        _isThreePhase = WorkspaceState.instance.isThreePhase;
-        _is6MonthLocked = WorkspaceState.instance.is6MonthLocked;
-      });
-    }
+    if (mounted) setState(() {});
   }
 
-  List<ApplianceItem> get _appliances => WorkspaceState.instance.appliances;
-  set _appliances(List<ApplianceItem> val) {
-    WorkspaceState.instance.updateAppliances(val);
-  }
-
-  Future<void> _loadPersistedData() async {
-    try {
-      await WorkspaceState.instance.load();
-      if (mounted) {
-        setState(() {
-          _selectedProvider = WorkspaceState.instance.provider;
-          _fpaRate = WorkspaceState.instance.fpaRate;
-          _qtaRate = WorkspaceState.instance.qtaRate;
-          _fixedCharges = WorkspaceState.instance.fixedCharges;
-          _includeMeterRent = WorkspaceState.instance.includeMeterRent;
-          _includeTvFee = WorkspaceState.instance.includeTvFee;
-          _isThreePhase = WorkspaceState.instance.isThreePhase;
-          _is6MonthLocked = WorkspaceState.instance.is6MonthLocked;
-        });
-      }
-    } catch (_) {}
-  }
-
-  Future<void> _persistState() async {
-    WorkspaceState.instance.provider = _selectedProvider;
-    WorkspaceState.instance.fpaRate = _fpaRate;
-    WorkspaceState.instance.qtaRate = _qtaRate;
-    WorkspaceState.instance.fixedCharges = _fixedCharges;
-    WorkspaceState.instance.includeMeterRent = _includeMeterRent;
-    WorkspaceState.instance.includeTvFee = _includeTvFee;
-    WorkspaceState.instance.isThreePhase = _isThreePhase;
-    WorkspaceState.instance.is6MonthUnprotectedLocked = _is6MonthLocked;
-    await WorkspaceState.instance.save();
-  }
+  List<ApplianceItem> get _appliances => _workspace.appliances;
+  set _appliances(List<ApplianceItem> items) => _workspace.updateAppliances(items);
 
   void _removeApplianceWithUndo(int index) {
     final removedItem = _appliances[index];
-    setState(() {
-      _appliances.removeAt(index);
-    });
-    _persistState();
+    _appliances = List<ApplianceItem>.of(_appliances)..removeAt(index);
 
     ScaffoldMessenger.of(context).clearSnackBars();
     ScaffoldMessenger.of(context).showSnackBar(
@@ -126,10 +61,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         action: SnackBarAction(
           label: 'Undo',
           onPressed: () {
-            setState(() {
-              _appliances.insert(index, removedItem);
-            });
-            _persistState();
+            _appliances = List<ApplianceItem>.of(_appliances)..insert(index.clamp(0, _appliances.length), removedItem);
           },
         ),
       ),
@@ -139,10 +71,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void _clearAllWithUndo() {
     if (_appliances.isEmpty) return;
     final previousList = List<ApplianceItem>.from(_appliances);
-    setState(() {
-      _appliances.clear();
-    });
-    _persistState();
+    _appliances = [];
 
     ScaffoldMessenger.of(context).clearSnackBars();
     ScaffoldMessenger.of(context).showSnackBar(
@@ -154,7 +83,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
             setState(() {
               _appliances = previousList;
             });
-            _persistState();
           },
         ),
       ),
@@ -259,7 +187,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Runs in Peak Hours (6 PM – 10 PM)'),
                   subtitle: const Text(
-                    'Applies Peak TOU tariff rate (Rs. 48.00/kWh)',
+                    'Counts this usage toward peak units on a time-of-use bill.',
                     style: TextStyle(fontSize: 11),
                   ),
                   value: isPeak,
@@ -292,12 +220,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           );
                           setState(() {
                             if (isEditing) {
-                              _appliances[index] = newItem;
+                              _appliances = List<ApplianceItem>.of(_appliances)..[index] = newItem;
                             } else {
-                              _appliances.add(newItem);
+                              _appliances = [..._appliances, newItem];
                             }
                           });
-                          _persistState();
                           Navigator.pop(ctx);
                         } else {
                           ScaffoldMessenger.of(context).showSnackBar(
@@ -323,24 +250,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final currentProvider = ElectricityProvider.findByCode(_selectedProvider);
+    final currentProvider = ElectricityProvider.findByCode(_workspace.provider);
 
-    final calculation = NepraTariffService.calculateBill(
-      provider: _selectedProvider,
-      appliances: _appliances,
-      fpaRatePerUnit: _fpaRate,
-      qtaRatePerUnit: _qtaRate,
-      includeMeterRent: _includeMeterRent,
-      includeTvFee: _includeTvFee,
-      fixedChargesRate: _fixedCharges,
-      isThreePhase: _isThreePhase,
-      is6MonthUnprotectedLocked: _is6MonthLocked,
+    final totalUnits = ApplianceCalculator.calculateTotalMonthlyUnits(_appliances);
+    final peakUnits = ApplianceCalculator.calculateTotalMonthlyUnits(
+      _appliances.where((item) => item.isPeakHours).toList(),
     );
 
     final actionableSuggestion =
         ApplianceCalculator.getTopActionableSuggestion(
       _appliances,
-      calculation.totalUnits,
+      totalUnits,
     );
 
     return SafeArea(
@@ -352,6 +272,48 @@ class _DashboardScreenState extends State<DashboardScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                Card(
+                  color: theme.colorScheme.primaryContainer,
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            'What might your bill cost?',
+                            style: theme.textTheme.headlineSmall?.copyWith(
+                              color: theme.colorScheme.onPrimaryContainer,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Use your electricity bill to check your costs before the next one arrives.',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.onPrimaryContainer,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        FilledButton.icon(
+                          onPressed: widget.onNavigateTab == null
+                              ? null
+                              : () => widget.onNavigateTab!(1),
+                          icon: const Icon(Icons.receipt_long_outlined),
+                          label: const Text('Estimate my bill'),
+                        ),
+                        TextButton(
+                          onPressed: widget.onNavigateTab == null
+                              ? null
+                              : () => widget.onNavigateTab!(2),
+                          child: const Text('Estimate from appliances'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
                 // Provider Selector Card
                 Card(
                   shape: RoundedRectangleBorder(
@@ -363,11 +325,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     onTap: () {
                       ProviderSelectionSheet.show(
                         context: context,
-                        selectedProviderCode: _selectedProvider,
-                        onProviderSelected: (p) {
-                          setState(() => _selectedProvider = p.code);
-                          _persistState();
-                        },
+                        selectedProviderCode: _workspace.provider,
+                        onProviderSelected: (p) => _workspace.updateProvider(p.code),
                       );
                     },
                     child: Padding(
@@ -411,34 +370,30 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
                 const SizedBox(height: 16),
 
-                // Protected Status Banner
-                ProtectedStatusCard(
-                  totalUnits: calculation.totalUnits,
-                  isProtected: calculation.isProtected,
-                  is6MonthLocked: _is6MonthLocked,
-                  isThreePhase: _isThreePhase,
-                  excessUnits: calculation.excessUnitsOverProtected,
-                  potentialSavings: calculation.estimatedSavingsIfProtected,
-                ),
-                const SizedBox(height: 16),
-
-                // Estimated Bill Summary Card
-                BillSummaryCard(
-                  calculation: calculation,
-                  onBreakdownPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => BillBreakdownScreen(calculation: calculation),
+                if (_appliances.isNotEmpty) ...[
+                  ListTile(
+                    leading: const Icon(Icons.devices_outlined),
+                    title: Text('${totalUnits.toStringAsFixed(1)} kWh per month'),
+                    subtitle: const Text('Estimated appliance usage'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => Scaffold(
+                          appBar: AppBar(title: const Text('From appliances')),
+                          body: NepraCalculatorScreen(
+                            applianceUnits: totalUnits,
+                            appliancePeakUnits: peakUnits,
+                          ),
+                        ),
                       ),
-                    );
-                  },
-                ),
-                const SizedBox(height: 16),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                ],
                 const BillDueReminderWidget(),
 
                 // Actionable Recommendation Card
-                if (actionableSuggestion != null && calculation.totalUnits > 200) ...[
+                if (actionableSuggestion != null && totalUnits > 200) ...[
                   const SizedBox(height: 16),
                   Card(
                     color: Colors.amber.shade50,
@@ -497,9 +452,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                   dailyHours: actionableSuggestion.newDailyHours,
                                 );
                                 setState(() {
-                                  _appliances[actionableSuggestion.applianceIndex] = updated;
+                                  _appliances = List<ApplianceItem>.of(_appliances)..[actionableSuggestion.applianceIndex] = updated;
                                 });
-                                _persistState();
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
                                     content: Text(
@@ -518,53 +472,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ],
                 const SizedBox(height: 16),
 
-                // Energy Donut Chart
-                EnergyDonutChart(
-                  appliances: _appliances,
-                  totalBillPkr: calculation.totalBill,
-                ),
-                const SizedBox(height: 16),
-
-                // Bill Surcharges & Rates Section
-                BillChargesSection(
-                  fpaRate: _fpaRate,
-                  qtaRate: _qtaRate,
-                  fixedCharges: _fixedCharges,
-                  includeMeterRent: _includeMeterRent,
-                  includeTvFee: _includeTvFee,
-                  isThreePhase: _isThreePhase,
-                  is6MonthLocked: _is6MonthLocked,
-                  onApplyChanges: ({
-                    required double fpaRate,
-                    required double qtaRate,
-                    required double fixedCharges,
-                    required bool includeMeterRent,
-                    required bool includeTvFee,
-                    required bool isThreePhase,
-                    required bool is6MonthLocked,
-                  }) {
-                    setState(() {
-                      _fpaRate = fpaRate;
-                      _qtaRate = qtaRate;
-                      _fixedCharges = fixedCharges;
-                      _includeMeterRent = includeMeterRent;
-                      _includeTvFee = includeTvFee;
-                      _isThreePhase = isThreePhase;
-                      _is6MonthLocked = is6MonthLocked;
-                    });
-                    _persistState();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Tariff rates updated.')),
-                    );
-                  },
-                ),
-                const SizedBox(height: 16),
+                if (_appliances.isNotEmpty) ...[
+                  EnergyDonutChart(appliances: _appliances),
+                  const SizedBox(height: 16),
+                ],
 
                 // Quick-Add Appliances & Bundles
                 QuickAddApplianceSection(
                   onAddPreset: (preset) {
-                    setState(() => _appliances.add(preset));
-                    _persistState();
+                    _appliances = [..._appliances, preset];
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Text('Added ${preset.name} (${preset.watts.toInt()}W)'),
@@ -576,7 +492,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     setState(() {
                       _appliances = List<ApplianceItem>.from(bundle);
                     });
-                    _persistState();
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
                         content: Text('Loaded household preset bundle.'),
@@ -640,28 +555,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 else
                   ...List.generate(_appliances.length, (index) {
                     final item = _appliances[index];
-                    final applianceCost = NepraTariffService.estimateApplianceMonthlyCost(
-                      item: item,
-                      isProtected: calculation.isProtected,
-                      fpaRatePerUnit: _fpaRate,
-                      qtaRatePerUnit: _qtaRate,
-                    );
                     return ApplianceTile(
                       item: item,
-                      estimatedMonthlyCost: applianceCost,
                       onTap: () => _showApplianceDialog(existing: item, index: index),
                       onDelete: () => _removeApplianceWithUndo(index),
                       onQuantityChanged: (newQty) {
                         setState(() {
-                          _appliances[index] = item.copyWith(quantity: newQty);
+                          _appliances = List<ApplianceItem>.of(_appliances)..[index] = item.copyWith(quantity: newQty);
                         });
-                        _persistState();
                       },
                       onPeakChanged: (isPeak) {
                         setState(() {
-                          _appliances[index] = item.copyWith(isPeakHours: isPeak);
+                          _appliances = List<ApplianceItem>.of(_appliances)..[index] = item.copyWith(isPeakHours: isPeak);
                         });
-                        _persistState();
                       },
                     );
                   }),

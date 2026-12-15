@@ -1,10 +1,11 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:billshield/models/electricity_provider.dart';
 import 'package:billshield/database/app_database.dart';
 import 'package:billshield/services/supabase_sync_service.dart';
 import 'package:billshield/services/supabase_service.dart';
 import 'package:billshield/screens/auth_screen.dart';
 import 'package:billshield/widgets/bill_shield_logo.dart';
+import 'package:billshield/services/workspace_state.dart';
 
 class SettingsScreen extends StatefulWidget {
   final bool isDarkMode;
@@ -24,14 +25,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String _defaultProvider = 'IESCO';
   bool _isThreePhase = false;
   bool _is6MonthLocked = false;
-  bool _isCheckingSupabase = false;
-  bool? _supabaseConnected;
 
   @override
   void initState() {
     super.initState();
     _loadSettings();
-    _checkSupabaseStatus();
   }
 
   Future<void> _loadSettings() async {
@@ -43,17 +41,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
         if (provider != null) _defaultProvider = provider;
         if (threePhase != null) _isThreePhase = threePhase == 'true';
         if (sixMonth != null) _is6MonthLocked = sixMonth == 'true';
-      });
-    }
-  }
-
-  Future<void> _checkSupabaseStatus() async {
-    setState(() => _isCheckingSupabase = true);
-    final connected = await SupabaseSyncService.checkConnection();
-    if (mounted) {
-      setState(() {
-        _supabaseConnected = connected;
-        _isCheckingSupabase = false;
       });
     }
   }
@@ -77,14 +64,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
-                        'Supabase Cloud Account',
+                        'BillShield account',
                         style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                       ),
                       const SizedBox(height: 8),
                       Text(
                         SupabaseService.client?.auth.currentUser != null
                             ? 'Signed in as: ${SupabaseService.client?.auth.currentUser?.email}'
-                            : 'Operating in Guest Mode. Optional cloud sync is available.',
+                            : SupabaseService.isInitialized
+                                ? 'Sign in to save estimates to your account.'
+                                : 'This preview saves estimates on this device.',
                         style: const TextStyle(fontSize: 13),
                       ),
                       const SizedBox(height: 12),
@@ -93,13 +82,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         child: FilledButton.icon(
                           icon: Icon(SupabaseService.client?.auth.currentUser != null ? Icons.logout : Icons.login),
                           label: Text(SupabaseService.client?.auth.currentUser != null ? 'Sign Out' : 'Sign In / Register'),
-                          onPressed: () async {
+                          onPressed: !SupabaseService.isInitialized ? null : () async {
                             if (SupabaseService.client?.auth.currentUser != null) {
                               await SupabaseSyncService.signOut();
                               if (!context.mounted) return;
                               setState(() {});
                               ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('Signed out from Supabase.')),
+                                const SnackBar(content: Text('Signed out of BillShield.')),
                               );
                             } else {
                               await Navigator.push(
@@ -151,7 +140,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         onChanged: (val) async {
                           if (val != null) {
                             setState(() => _defaultProvider = val);
-                            await AppDatabase.instance.setSetting('provider', val);
+                            WorkspaceState.instance.updateProvider(val);
                           }
                         },
                       ),
@@ -160,14 +149,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         contentPadding: EdgeInsets.zero,
                         title: const Text('Three-Phase Meter Connection'),
                         subtitle: const Text(
-                          'Applies 3-Phase higher meter rent (Rs. 100) and commercial/heavy load rules',
+                          'Used where the residential tariff has a minimum monthly charge.',
                           style: TextStyle(fontSize: 11),
                         ),
                         value: _isThreePhase,
                         onChanged: (val) async {
                           setState(() => _isThreePhase = val);
-                          await AppDatabase.instance
-                              .setSetting('isThreePhase', val.toString());
+                          WorkspaceState.instance.isThreePhase = val;
                         },
                       ),
                       SwitchListTile(
@@ -180,95 +168,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         value: _is6MonthLocked,
                         onChanged: (val) async {
                           setState(() => _is6MonthLocked = val);
-                          await AppDatabase.instance
-                              .setSetting('is6MonthUnprotectedLocked', val.toString());
+                          WorkspaceState.instance.is6MonthLocked = val;
                         },
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-
-              // Data & Synchronization Section
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text(
-                            'Database & Synchronization',
-                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                          ),
-                          if (_isCheckingSupabase)
-                            const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          else
-                            Chip(
-                              avatar: Icon(
-                                _supabaseConnected == true
-                                    ? Icons.cloud_done
-                                    : Icons.cloud_off,
-                                size: 14,
-                                color: _supabaseConnected == true
-                                    ? Colors.green.shade900
-                                    : Colors.red.shade900,
-                              ),
-                              label: Text(
-                                _supabaseConnected == true
-                                    ? 'Supabase Connected'
-                                    : 'Supabase Offline',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                  color: _supabaseConnected == true
-                                      ? Colors.green.shade900
-                                      : Colors.red.shade900,
-                                ),
-                              ),
-                              backgroundColor: _supabaseConnected == true
-                                  ? Colors.green.shade100
-                                  : Colors.red.shade100,
-                              visualDensity: VisualDensity.compact,
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Local Storage: SQLite billshield.db + Hive Cache\nCloud Database: https://qcczosktrxxvikwqcveg.supabase.co',
-                        style: const TextStyle(fontSize: 12, fontFamily: 'monospace'),
-                      ),
-                      const SizedBox(height: 12),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: OutlinedButton.icon(
-                          icon: const Icon(Icons.sync, size: 16),
-                          label: const Text('Test Supabase Connection'),
-                          onPressed: () async {
-                            final messenger = ScaffoldMessenger.of(context);
-                            await _checkSupabaseStatus();
-                            if (!mounted) return;
-                            final isConn = _supabaseConnected == true;
-                            final url = 'https://qcczosktrxxvikwqcveg.supabase.co';
-                            messenger.clearSnackBars();
-                            messenger.showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  isConn
-                                      ? 'Successfully connected to Supabase PostgreSQL cloud database!'
-                                      : 'Supabase cloud is offline at $url. Operating in offline-first mode.',
-                                ),
-                              ),
-                            );
-                          },
-                        ),
                       ),
                     ],
                   ),

@@ -34,7 +34,35 @@ class NepraTariffService {
       }
     }
 
-    final totalUnits = peakUnits + offPeakUnits;
+    return calculateFromUnits(
+      provider: provider,
+      totalUnits: peakUnits + offPeakUnits,
+      peakUnits: peakUnits,
+      fpaRatePerUnit: fpaRatePerUnit,
+      qtaRatePerUnit: qtaRatePerUnit,
+      includeMeterRent: includeMeterRent,
+      fixedChargesRate: fixedChargesRate,
+      includeTvFee: includeTvFee,
+      electricityDutyPercent: electricityDutyPercent,
+      isThreePhase: isThreePhase,
+      is6MonthUnprotectedLocked: is6MonthUnprotectedLocked,
+    );
+  }
+
+  static BillCalculation calculateFromUnits({
+    required String provider,
+    required double totalUnits,
+    double peakUnits = 0,
+    required double fpaRatePerUnit,
+    required double qtaRatePerUnit,
+    bool includeMeterRent = true,
+    double fixedChargesRate = 0.0,
+    bool includeTvFee = false,
+    double electricityDutyPercent = 0.0,
+    bool isThreePhase = false,
+    bool is6MonthUnprotectedLocked = false,
+  }) {
+    final offPeakUnits = totalUnits - peakUnits;
     if (totalUnits <= 0) {
       return BillCalculation(
         provider: provider,
@@ -102,7 +130,7 @@ class NepraTariffService {
       final cappedGst = cappedTaxable * 0.18;
       final cappedTotal = cappedTaxable + cappedGst + meterRent + tvFee;
       estimatedSavingsIfProtected =
-          (totalBill - cappedTotal).clamp(0.0, totalBill);
+          (totalBill - cappedTotal).clamp(0.0, totalBill > 0 ? totalBill : 0.0);
     }
 
     return BillCalculation(

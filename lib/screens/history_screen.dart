@@ -1,13 +1,17 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:billshield/models/bill_calculation.dart';
-import 'package:billshield/database/app_database.dart';
-import 'package:billshield/services/hive_storage_service.dart';
-import 'package:billshield/services/supabase_sync_service.dart';
+import 'dart:async';
+import 'package:billshield/services/bill_history_service.dart';
+import 'package:billshield/services/supabase_service.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:billshield/services/pdf_report_service.dart';
 import 'package:billshield/screens/bill_breakdown_screen.dart';
 
 class HistoryScreen extends StatefulWidget {
-  const HistoryScreen({super.key});
+  final bool isVisible;
+  final VoidCallback? onStartEstimate;
+
+  const HistoryScreen({super.key, this.isVisible = true, this.onStartEstimate});
 
   @override
   State<HistoryScreen> createState() => _HistoryScreenState();
@@ -19,16 +23,30 @@ class _HistoryScreenState extends State<HistoryScreen> {
   final TextEditingController _searchController = TextEditingController();
   bool _isLoading = true;
   bool _isSupabaseConnected = false;
+  int _loadRequest = 0;
+  StreamSubscription<AuthState>? _authChanges;
 
   @override
   void initState() {
     super.initState();
     _searchController.addListener(_filterBills);
-    _checkServerAndLoadBills();
+    if (widget.isVisible) _loadBills();
+    _authChanges = SupabaseService.client?.auth.onAuthStateChange.listen((event) {
+      if (!mounted || !widget.isVisible) return;
+      setState(() { _bills = []; _filteredBills = []; });
+      _loadBills();
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant HistoryScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isVisible && !oldWidget.isVisible) _loadBills();
   }
 
   @override
   void dispose() {
+    _authChanges?.cancel();
     _searchController.removeListener(_filterBills);
     _searchController.dispose();
     super.dispose();
@@ -49,130 +67,61 @@ class _HistoryScreenState extends State<HistoryScreen> {
     });
   }
 
-  Future<void> _checkServerAndLoadBills() async {
-    final connected = await SupabaseSyncService.checkConnection();
-    if (mounted) {
-      setState(() {
-        _isSupabaseConnected = connected;
-      });
-    }
-    await _loadBills();
-  }
-
   Future<void> _loadBills() async {
+    if (!mounted) return;
+    final request = ++_loadRequest;
     setState(() => _isLoading = true);
-    List<BillCalculation> bills = [];
-
-    if (_isSupabaseConnected) {
-      try {
-        final remoteBills = await SupabaseSyncService.fetchBills();
-        if (remoteBills.isNotEmpty) {
-          bills = remoteBills;
-        }
-      } catch (e) {
-        debugPrint('Supabase fetch error in history: $e');
-      }
-    }
-
-    if (bills.isEmpty) {
-      try {
-        final dbBills = await AppDatabase.instance.getSavedBills();
-        if (dbBills.isNotEmpty) {
-          bills = dbBills;
-        }
-      } catch (_) {}
-    }
-
-    if (bills.isEmpty) {
-      bills = HiveStorageService.getSavedBills();
-    }
-
-    if (mounted) {
+    try {
+      final result = await BillHistoryService.load();
+      if (!mounted || request != _loadRequest) return;
       setState(() {
-        _bills = bills;
-        _filteredBills = bills;
-        _isLoading = false;
+        _isSupabaseConnected = result.cloudAvailable;
+        _bills = result.bills;
       });
-    }
-  }
-
-  Future<void> _syncWithSupabase() async {
-    final connected = await SupabaseSyncService.checkConnection();
-    setState(() => _isSupabaseConnected = connected);
-    await _loadBills();
-
-    if (mounted) {
-      ScaffoldMessenger.of(context).clearSnackBars();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(_isSupabaseConnected
-              ? 'Successfully synced bill history from Supabase PostgreSQL.'
-              : 'Supabase cloud offline (https://qcczosktrxxvikwqcveg.supabase.co). Using local fallback history.'),
-        ),
-      );
-    }
-  }
-  Future<void> _deleteBillWithUndo(BillCalculation bill, int index) async {
-    final deletedBill = bill;
-    if (bill.id != null) {
-      if (_isSupabaseConnected) {
-        await SupabaseSyncService.deleteBill(bill.id!);
+      _filterBills();
+    } catch (_) {
+      if (mounted && request == _loadRequest) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Couldn’t load saved estimates. Try refreshing.')),
+        );
       }
-      await AppDatabase.instance.deleteBill(bill.id!);
+    } finally {
+      if (mounted && request == _loadRequest) setState(() => _isLoading = false);
     }
-    await HiveStorageService.deleteBillAt(index);
-    await _loadBills();
-
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).clearSnackBars();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Deleted simulation for ${deletedBill.provider}'),
-        action: SnackBarAction(
-          label: 'Undo',
-          onPressed: () async {
-            await AppDatabase.instance.insertBill(deletedBill);
-            await HiveStorageService.saveBill(deletedBill);
-            if (_isSupabaseConnected) {
-              await SupabaseSyncService.saveBill(deletedBill);
-            }
-            _loadBills();
-          },
-        ),
-      ),
-    );
   }
 
-  Future<void> _clearAllWithUndo() async {
-    if (_bills.isEmpty) return;
-    final previousBills = List<BillCalculation>.from(_bills);
-    for (final b in previousBills) {
-      if (b.id != null) {
-        if (_isSupabaseConnected) {
-          await SupabaseSyncService.deleteBill(b.id!);
-        }
-        await AppDatabase.instance.deleteBill(b.id!);
+  Future<void> _removeEstimates(List<BillCalculation> bills) async {
+    final removed = <BillCalculation>[];
+    for (final bill in bills) {
+      try {
+        await BillHistoryService.delete(bill);
+        removed.add(bill);
+      } catch (_) {
+        // Leave estimates that could not be removed available for retry.
       }
     }
-    await HiveStorageService.clearAllBills();
     await _loadBills();
-
     if (!mounted) return;
-    ScaffoldMessenger.of(context).clearSnackBars();
+    final message = removed.length == bills.length
+        ? (removed.length == 1 ? 'Estimate removed.' : 'Estimates removed.')
+        : 'Some estimates could not be removed. Try again when your account is online.';
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: const Text('Cleared all saved bill history'),
-        action: SnackBarAction(
+        content: Text(message),
+        action: removed.isEmpty ? null : SnackBarAction(
           label: 'Undo',
           onPressed: () async {
-            for (final b in previousBills) {
-              await AppDatabase.instance.insertBill(b);
-              await HiveStorageService.saveBill(b);
-              if (_isSupabaseConnected) {
-                await SupabaseSyncService.saveBill(b);
+            try {
+              for (final bill in removed) {
+                await BillHistoryService.save(BillHistoryService.prepare(bill, restore: true));
               }
+              await _loadBills();
+            } catch (_) {
+              if (!mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Couldn’t restore all removed estimates.')),
+              );
             }
-            _loadBills();
           },
         ),
       ),
@@ -218,8 +167,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
         actions: [
           IconButton(
             icon: const Icon(Icons.sync_rounded),
-            tooltip: 'Sync Supabase',
-            onPressed: _syncWithSupabase,
+            tooltip: 'Refresh history',
+            onPressed: _isLoading ? null : _loadBills,
           ),
           if (_bills.isNotEmpty)
             PopupMenuButton<String>(
@@ -240,7 +189,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                         FilledButton(
                           onPressed: () {
                             Navigator.pop(ctx);
-                            _clearAllWithUndo();
+                            _removeEstimates(List.of(_bills));
                           },
                           child: const Text('Clear All'),
                         ),
@@ -279,12 +228,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       color: _isSupabaseConnected ? Colors.green.shade700 : Colors.red.shade700,
                     ),
                     const SizedBox(width: 8),
-                    Text(
-                      _isSupabaseConnected ? 'Supabase Connected' : 'Supabase Offline (Local Fallback)',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: _isSupabaseConnected ? Colors.green.shade800 : Colors.red.shade800,
+                    Flexible(
+                      child: Text(
+                        _isSupabaseConnected ? 'Cloud sync available' : 'Estimates saved on this device',
+                        style: theme.textTheme.bodySmall,
                       ),
                     ),
                   ],
@@ -296,7 +243,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   child: TextField(
                     controller: _searchController,
                     decoration: InputDecoration(
-                      hintText: 'Search by DISCO, units, or bill amount...',
+                      hintText: 'Search by provider, units or amount',
                       prefixIcon: const Icon(Icons.search, size: 20),
                       suffixIcon: _searchController.text.isNotEmpty
                           ? IconButton(
@@ -313,28 +260,41 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     ? const Center(child: CircularProgressIndicator())
                     : _filteredBills.isEmpty
                         ? Center(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(
-                                  Icons.history_toggle_off_rounded,
-                                  size: 64,
-                                  color: theme.colorScheme.outline,
-                                ),
-                                const SizedBox(height: 16),
-                                const Text(
-                                  'No Saved Simulations Found',
-                                  style: TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.bold,
+                            child: SingleChildScrollView(
+                              padding: const EdgeInsets.all(20),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.history_toggle_off_rounded,
+                                    size: 64,
+                                    color: theme.colorScheme.outline,
                                   ),
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  'Saved calculations will appear here.',
-                                  style: TextStyle(color: theme.textTheme.bodySmall?.color),
-                                ),
-                              ],
+                                  const SizedBox(height: 16),
+                                  Text(
+                                    _bills.isEmpty
+                                        ? 'No saved estimates yet'
+                                        : 'No matching estimates',
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    _bills.isEmpty
+                                        ? 'Save a bill estimate to find it here later.'
+                                        : 'Try a different provider, number of units or amount.',
+                                    textAlign: TextAlign.center,
+                                  ),
+                                  if (_bills.isEmpty && widget.onStartEstimate != null)
+                                    TextButton(
+                                      onPressed: widget.onStartEstimate,
+                                      child: const Text('Estimate my bill'),
+                                    ),
+                                ],
+                              ),
                             ),
                           )
                         : ListView.builder(
@@ -364,7 +324,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                                     style: const TextStyle(fontWeight: FontWeight.bold),
                                   ),
                                   subtitle: Text(
-                                    '${bill.totalUnits.toStringAsFixed(1)} kWh • ${bill.isProtected ? "Protected" : "Unprotected"}${bill.isThreePhase ? " • 3-Phase" : ""}\n$dateStr',
+                                    '${bill.totalUnits.toStringAsFixed(1)} kWh • ${bill.tariffCategory ?? (bill.isProtected ? "Protected" : "Unprotected")}${bill.isThreePhase ? " • 3-Phase" : ""}\n$dateStr',
                                     style: const TextStyle(fontSize: 12),
                                   ),
                                   isThreeLine: true,
@@ -372,26 +332,30 @@ class _HistoryScreenState extends State<HistoryScreen> {
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       IconButton(
-                                        icon: const Icon(Icons.picture_as_pdf_rounded, color: Colors.blueAccent),
-                                        tooltip: 'Export Audit PDF',
+                                        icon: const Icon(Icons.article_outlined),
+                                        tooltip: 'View tariff report',
                                         onPressed: () => _exportPdfReport(bill),
                                       ),
                                       IconButton(
                                         icon: const Icon(Icons.delete_outline_rounded,
                                             color: Colors.redAccent),
                                         tooltip: 'Delete',
-                                        onPressed: () => _deleteBillWithUndo(bill, index),
+                                        onPressed: () => _removeEstimates([bill]),
                                       ),
                                     ],
                                   ),
-                                  onTap: () {
-                                    Navigator.push(
+                                  onTap: () async {
+                                    await Navigator.push(
                                       context,
                                       MaterialPageRoute(
                                         builder: (_) =>
-                                            BillBreakdownScreen(calculation: bill),
+                                            BillBreakdownScreen(
+                                              calculation: bill,
+                                              alreadySaved: true,
+                                            ),
                                       ),
                                     );
+                                    if (mounted) await _loadBills();
                                   },
                                 ),
                               );
@@ -405,4 +369,3 @@ class _HistoryScreenState extends State<HistoryScreen> {
     );
   }
 }
-

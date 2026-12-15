@@ -1,33 +1,46 @@
 import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:billshield/models/bill_calculation.dart';
 import 'package:billshield/services/supabase_service.dart';
 
 class SupabaseSyncService {
+  static String? get signedInUserId => SupabaseService.client?.auth.currentUser?.id;
+
   static Future<bool> checkConnection() async {
     final client = SupabaseService.client;
-    if (client == null) return false;
+    if (client == null || signedInUserId == null) return false;
     try {
-      await client.from('electricity_bills').select('id').limit(1);
+      await client.from('electricity_bills').select('id,client_ref').limit(1)
+          .timeout(const Duration(seconds: 8));
       return true;
     } catch (_) {
       return false;
     }
   }
 
-  static Future<List<BillCalculation>> fetchBills() async {
+  static Future<List<BillCalculation>> fetchBills({bool surfaceErrors = false}) async {
     final client = SupabaseService.client;
     if (client == null) return [];
     try {
       final userId = client.auth.currentUser?.id;
-      final query = userId != null
-          ? client.from('electricity_bills').select().eq('user_id', userId).order('created_at', ascending: false)
-          : client.from('electricity_bills').select().order('created_at', ascending: false);
+      if (userId == null) return [];
+      final query = client.from('electricity_bills').select()
+          .eq('user_id', userId).order('created_at', ascending: false);
 
-      final List<dynamic> data = await query;
+      final List<dynamic> data = await query.timeout(const Duration(seconds: 8));
+      if (signedInUserId != userId) return [];
       return data.map((item) {
         final map = item as Map<String, dynamic>;
+        final snapshot = map['calculation'];
+        if (snapshot is Map) {
+          return BillCalculation.fromMap(snapshot).copyWith(
+            id: (map['client_ref'] ?? map['id']).toString(),
+            ownerId: userId,
+          );
+        }
         return BillCalculation(
           id: map['id']?.toString(),
+          ownerId: userId,
           provider: map['provider'] as String? ?? 'IESCO',
           totalUnits: (map['total_units'] as num?)?.toDouble() ?? 0.0,
           peakUnits: (map['peak_units'] as num?)?.toDouble() ?? 0.0,
@@ -49,7 +62,8 @@ class SupabaseSyncService {
         );
       }).toList();
     } catch (e) {
-      debugPrint('Supabase fetchBills error: ');
+      if (surfaceErrors) rethrow;
+      debugPrint('Could not load cloud estimates.');
       return [];
     }
   }
@@ -59,27 +73,35 @@ class SupabaseSyncService {
     if (client == null) return false;
     try {
       final userId = client.auth.currentUser?.id;
-      if (userId == null) return false;
-      await client.from('electricity_bills').insert({
+      final id = calculation.id;
+      if (userId == null || calculation.ownerId != userId || id == null) return false;
+      final freshEstimate = id.startsWith('estimate-');
+      await client.from('electricity_bills').upsert({
         'user_id': userId,
+        if (freshEstimate) 'client_ref': id else 'id': id,
+        'calculation': calculation.toMap(),
         'provider': calculation.provider,
         'total_units': calculation.totalUnits,
         'peak_units': calculation.peakUnits,
         'total_bill_pkr': calculation.totalBill,
         'is_protected': calculation.isProtected,
         'meter_type': calculation.isThreePhase ? 'Three-Phase' : 'Single-Phase',
-      });
+      }, onConflict: freshEstimate ? 'user_id,client_ref' : 'id')
+          .timeout(const Duration(seconds: 8));
       return true;
     } catch (e) {
-      debugPrint('Supabase saveBill error: ');
+      debugPrint('Could not save estimate to the cloud.');
       return false;
     }
   }
   static Future<bool> deleteBill(String id) async {
     final client = SupabaseService.client;
-    if (client == null) return false;
+    final userId = signedInUserId;
+    if (client == null || userId == null) return false;
     try {
-      await client.from('electricity_bills').delete().eq('id', id);
+      final column = id.startsWith('estimate-') ? 'client_ref' : 'id';
+      await client.from('electricity_bills').delete().eq('user_id', userId)
+          .eq(column, id).timeout(const Duration(seconds: 8));
       return true;
     } catch (e) {
       debugPrint('Supabase deleteBill error: $e');
@@ -87,16 +109,25 @@ class SupabaseSyncService {
     }
   }
 
-  static Future<dynamic> signIn(String email, String password) async {
+  static Future<AuthResponse?> signIn(String email, String password) async {
     final client = SupabaseService.client;
     if (client == null) return null;
     return await client.auth.signInWithPassword(email: email, password: password);
   }
 
-  static Future<dynamic> signUp(String email, String password) async {
+  static Future<AuthResponse?> signUp(
+    String email,
+    String password, {
+    String? fullName,
+  }) async {
     final client = SupabaseService.client;
     if (client == null) return null;
-    return await client.auth.signUp(email: email, password: password);
+    return client.auth.signUp(
+      email: email,
+      password: password,
+      emailRedirectTo: kIsWeb ? Uri.base.resolve('.').toString() : null,
+      data: {if (fullName != null && fullName.isNotEmpty) 'full_name': fullName},
+    );
   }
 
   static Future<void> signOut() async {

@@ -96,10 +96,12 @@ class _ProviderSelectionSheetState extends State<ProviderSelectionSheet> {
                     color: theme.colorScheme.primary,
                   ),
                   const SizedBox(width: 10),
-                  Text(
-                    'Select Electricity DISCO',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
+                  Flexible(
+                    child: Text(
+                      'Choose your electricity provider',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                 ],

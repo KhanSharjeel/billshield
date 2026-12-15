@@ -5,12 +5,12 @@ import 'package:billshield/services/appliance_calculator.dart';
 
 class EnergyDonutChart extends StatefulWidget {
   final List<ApplianceItem> appliances;
-  final double totalBillPkr;
+  final double? totalBillPkr;
 
   const EnergyDonutChart({
     super.key,
     required this.appliances,
-    this.totalBillPkr = 0.0,
+    this.totalBillPkr,
   });
 
   static const Map<String, Color> categoryColors = {
@@ -106,8 +106,8 @@ class _EnergyDonutChartState extends State<EnergyDonutChart> {
                                 fontSize: 16,
                               ),
                             ),
-                            Text(
-                              'Rs. ${widget.totalBillPkr.toStringAsFixed(0)}',
+                            if (widget.totalBillPkr case final double totalBill) Text(
+                              'Rs. ${totalBill.toStringAsFixed(0)}',
                               style: TextStyle(
                                 fontSize: 11,
                                 color: theme.colorScheme.primary,
