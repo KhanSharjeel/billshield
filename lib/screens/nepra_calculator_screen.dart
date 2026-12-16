@@ -32,6 +32,7 @@ class _NepraCalculatorScreenState extends State<NepraCalculatorScreen> {
   String? _provider;
   bool? _threePhase;
   bool _submitted = false;
+  bool _showApplianceBillDetails = false;
 
   bool get _usesPeak => _category == ResidentialTariff.timeOfUse;
 
@@ -115,7 +116,7 @@ class _NepraCalculatorScreenState extends State<NepraCalculatorScreen> {
     if (_category == null) return null;
     if (_usesPeak && load < 5) return 'Time of use requires 5 kW or more.';
     if (!_usesPeak && load >= 5) {
-      return 'Choose time of use for a load of 5 kW or more.';
+      return 'Check “Sanctioned Load” on your bill. For 5 kW or more, check whether it lists Peak and Off-Peak units.';
     }
     return null;
   }
@@ -158,7 +159,8 @@ class _NepraCalculatorScreenState extends State<NepraCalculatorScreen> {
         if (_number(_other) == null) 'other bill-specific charges',
       ];
       result = BillBreakdownScreen(
-        calculation: calculation.copyWith(estimateDetails: [
+        calculation: calculation.copyWith(
+            estimateDetails: [
           if (_number(_gst) == null) 'GST estimated at 18%.',
           if (omitted.isNotEmpty)
             'Add ${omitted.join(', ')} under Refine estimate if shown on your bill.',
@@ -180,6 +182,7 @@ class _NepraCalculatorScreenState extends State<NepraCalculatorScreen> {
     TextEditingController controller,
     String label, {
     String? hint,
+    String? help,
     bool required = false,
     bool signed = false,
     String? Function(String?)? validator,
@@ -188,7 +191,13 @@ class _NepraCalculatorScreenState extends State<NepraCalculatorScreen> {
       padding: const EdgeInsets.only(bottom: 14),
       child: TextFormField(
         controller: controller,
-        decoration: InputDecoration(labelText: label, hintText: hint),
+        decoration: InputDecoration(
+          labelText: label,
+          hintText: hint,
+          helperText: help,
+          helperMaxLines: 3,
+          errorMaxLines: 4,
+        ),
         keyboardType:
             TextInputType.numberWithOptions(decimal: true, signed: signed),
         textInputAction: TextInputAction.next,
@@ -202,6 +211,65 @@ class _NepraCalculatorScreenState extends State<NepraCalculatorScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final applianceUnits = widget.applianceUnits;
+    if (applianceUnits != null && !_showApplianceBillDetails) {
+      final displayUnits = applianceUnits.toStringAsFixed(
+        applianceUnits == applianceUnits.truncateToDouble() ? 0 : 1,
+      );
+      return Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 620),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text('Your monthly electricity use',
+                      style: theme.textTheme.headlineSmall),
+                ),
+                const SizedBox(height: 16),
+                Card(
+                  color: theme.colorScheme.primaryContainer,
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '$displayUnits units',
+                          style: theme.textTheme.headlineMedium?.copyWith(
+                            color: theme.colorScheme.onPrimaryContainer,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Estimated from your appliances and how long you run them.',
+                          style: TextStyle(
+                              color: theme.colorScheme.onPrimaryContainer),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'Have a recent electricity bill? Add the details printed on it to estimate the cost in rupees.',
+                ),
+                const SizedBox(height: 12),
+                FilledButton(
+                  onPressed: () =>
+                      setState(() => _showApplianceBillDetails = true),
+                  child: const Text('Add details from my bill'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     final date = _billDate;
     final dateLabel = date == null
         ? 'Choose issue date'
@@ -234,9 +302,31 @@ class _NepraCalculatorScreenState extends State<NepraCalculatorScreen> {
                         child: Text('Estimate your bill',
                             style: theme.textTheme.headlineSmall)),
                     const SizedBox(height: 8),
-                    Text(widget.applianceUnits == null
+                    Text(applianceUnits == null
                         ? 'Have your electricity bill handy. It shows your units, tariff and sanctioned load.'
-                        : 'We filled in your appliance usage. Check your tariff and load on a recent bill.'),
+                        : 'Your units are filled in from your appliances. Copy the remaining details from a recent bill.'),
+                    if (applianceUnits != null)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton(
+                          onPressed: () =>
+                              setState(() => _showApplianceBillDetails = false),
+                          child: const Text('Back to monthly usage'),
+                        ),
+                      ),
+                    const ExpansionTile(
+                      tilePadding: EdgeInsets.zero,
+                      title: Text('Where do I find these on my bill?'),
+                      childrenPadding: EdgeInsets.only(bottom: 12),
+                      expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                            'Tariff category is the billing group shown on your bill, such as Protected or Unprotected. If your bill gives separate Peak and Off-Peak readings, look for Time of Use.'),
+                        SizedBox(height: 10),
+                        Text(
+                            'Sanctioned Load is the power capacity assigned to your connection. Look for “Sanctioned Load” near your account or meter details. Copy the value in kW, for example 2.00 kW. Your monthly Units Consumed is a separate number.'),
+                      ],
+                    ),
                     const SizedBox(height: 20),
                     Card(
                       child: Column(
@@ -288,7 +378,8 @@ class _NepraCalculatorScreenState extends State<NepraCalculatorScreen> {
                     ),
                     const SizedBox(height: 14),
                     _numberField(_load, 'Sanctioned load (kW)',
-                        hint: 'Look for Sanctioned Load',
+                        hint: 'Example: 2.00',
+                        help: 'Copy “Sanctioned Load” from your bill.',
                         validator: _validateLoad),
                     if (_usesPeak) ...[
                       _numberField(_peak, 'Peak units (kWh)',

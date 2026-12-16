@@ -4,6 +4,31 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('Appliance usage is useful before entering bill details',
+      (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(body: NepraCalculatorScreen(applianceUnits: 351)),
+      ),
+    );
+
+    expect(find.text('351 units'), findsOneWidget);
+    expect(find.text('Sanctioned load (kW)'), findsNothing);
+    await tester.tap(find.text('Add details from my bill'));
+    await tester.pumpAndSettle();
+
+    final units = find.widgetWithText(TextFormField, 'Total units (kWh)');
+    expect(tester.widget<TextFormField>(units).controller!.text, '351.00');
+    expect(find.text('Sanctioned load (kW)'), findsOneWidget);
+    await tester.tap(find.text('Where do I find these on my bill?'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('power capacity assigned'), findsOneWidget);
+
+    await tester.tap(find.text('Back to monthly usage'));
+    await tester.pumpAndSettle();
+    expect(find.text('351 units'), findsOneWidget);
+  });
+
   testWidgets('Estimate works on a narrow phone and keeps units when editing', (
     tester,
   ) async {
